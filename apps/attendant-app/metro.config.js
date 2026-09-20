@@ -8,6 +8,7 @@ const projectRoot = __dirname;
 const workspaceRoot = path.resolve(projectRoot, '../..');
 
 const config = getDefaultConfig(projectRoot);
+const defaultResolveRequest = config.resolver.resolveRequest;
 
 config.watchFolders = [workspaceRoot];
 config.resolver.nodeModulesPaths = [
@@ -16,5 +17,18 @@ config.resolver.nodeModulesPaths = [
 ];
 // Workspace packages ship raw TS; make sure Metro treats them as source.
 config.resolver.unstable_enablePackageExports = true;
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (moduleName.startsWith('@/')) {
+    return context.resolveRequest(
+      context,
+      path.resolve(projectRoot, moduleName.slice(2)),
+      platform,
+    );
+  }
+
+  return defaultResolveRequest
+    ? defaultResolveRequest(context, moduleName, platform)
+    : context.resolveRequest(context, moduleName, platform);
+};
 
 module.exports = config;

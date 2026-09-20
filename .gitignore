@@ -7,6 +7,7 @@ node_modules/
 .next/
 out/
 dist/
+dist-*/
 .turbo/
 .expo/
 web-build/
@@ -81,6 +82,7 @@ coverage/
 .parcel-cache/
 .temp/
 .tmp/
+.expo-tmp/
 
 # Lockfiles from other package managers (this repo is pnpm)
 package-lock.json

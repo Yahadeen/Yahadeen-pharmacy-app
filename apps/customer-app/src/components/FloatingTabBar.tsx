@@ -20,6 +20,9 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/src/theme';
 
+const TAB_WIDTH = 86;
+const TAB_GAP = SPACE.xs;
+
 export type TabItem = {
   /** Must match the route file name in `app/(app)/(tabs)/`. */
   name: string;
@@ -78,6 +81,16 @@ export function FloatingTabBar({
 }: Pick<BottomTabBarProps, 'state' | 'navigation'> & { tabs: TabItem[] }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const activeIndex = useDerivedValue(() => state.index, [state.index]);
+
+  const indicatorStyle = useAnimatedStyle(() => ({
+    transform: [
+      {
+        translateX: withSpring(activeIndex.value * (TAB_WIDTH + TAB_GAP), SPRING),
+      },
+    ],
+    width: withSpring(TAB_WIDTH, SPRING),
+  }));
 
   return (
     <View
@@ -90,6 +103,18 @@ export function FloatingTabBar({
         style={[styles.bar, { borderColor: colors.glassBorder, shadowColor: colors.shadow }]}
       >
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.activeIndicator,
+            {
+              backgroundColor: colors.primary,
+              shadowColor: colors.shadow,
+              left: SPACE.sm,
+            },
+            indicatorStyle,
+          ]}
+        />
         {state.routes.map((route, index) => {
           const item = tabs.find((t) => t.name === route.name);
           if (!item) return null;
@@ -136,10 +161,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    width: TAB_WIDTH,
     height: 44,
     minWidth: 44,
     paddingHorizontal: SPACE.md,
     borderRadius: RADIUS.pill,
+    zIndex: 1,
+  },
+  activeIndicator: {
+    position: 'absolute',
+    top: SPACE.sm,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    shadowOpacity: 0.18,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
   itemLabel: { fontSize: 13, fontWeight: '800', overflow: 'hidden' },
 });

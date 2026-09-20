@@ -1,6 +1,4 @@
 import Constants from 'expo-constants';
-import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 type ExpoConstantsWithProjectId = typeof Constants & {
@@ -15,7 +13,12 @@ export type PushRegistrationPayload = {
 };
 
 export async function requestPushRegistration(): Promise<PushRegistrationPayload | null> {
-  if (Constants.appOwnership === 'expo' || !Device.isDevice) return null;
+  if (Constants.appOwnership === 'expo') return null;
+
+  const Device = await import('expo-device');
+  if (!Device.isDevice) return null;
+
+  const Notifications = await import('expo-notifications');
 
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('queue', {
@@ -54,7 +57,10 @@ export async function requestPushRegistration(): Promise<PushRegistrationPayload
   };
 }
 
-export async function getPushPermissionStatus(): Promise<Notifications.PermissionStatus | 'unavailable'> {
-  if (Constants.appOwnership === 'expo' || !Device.isDevice) return 'unavailable';
+export async function getPushPermissionStatus(): Promise<string | 'unavailable'> {
+  if (Constants.appOwnership === 'expo') return 'unavailable';
+  const Device = await import('expo-device');
+  if (!Device.isDevice) return 'unavailable';
+  const Notifications = await import('expo-notifications');
   return (await Notifications.getPermissionsAsync()).status;
 }
