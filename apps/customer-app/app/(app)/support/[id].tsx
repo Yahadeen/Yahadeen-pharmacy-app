@@ -644,7 +644,7 @@ export default function SupportChatScreen() {
 }
 
 const styles = StyleSheet.create({
-  gutter: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.lg },
+  gutter: { paddingTop: SPACE.lg },
   content: {
     flex: 1,
     justifyContent: 'center',
@@ -660,8 +660,8 @@ const styles = StyleSheet.create({
   statusRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 8,
-    marginTop: 8,
+    padding: 4,
+    marginTop: 6,
     borderRadius: 12,
     borderWidth: 1,
   },
@@ -676,14 +676,14 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   messagesList: {
-    padding: 16,
+    padding: 8,
     flexGrow: 1,
   },
   messageBubble: {
     maxWidth: '80%',
     padding: 12,
     borderRadius: 16,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   ownMessage: {
     alignSelf: 'flex-end',
@@ -730,16 +730,16 @@ const styles = StyleSheet.create({
   },
   inputContainer: {
     flexDirection: 'row',
-    padding: 16,
+    padding: 4,
   },
   input: {
     flex: 1,
     borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    marginRight: 12,
-    maxHeight: 100,
-    fontSize: 15,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginRight: 8,
+    maxHeight: 80,
+    fontSize: 14,
   },
   sendButton: {
     width: 44,

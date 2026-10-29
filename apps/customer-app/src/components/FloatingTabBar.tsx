@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/src/theme';
 
 const TAB_WIDTH = 86;
-const TAB_GAP = SPACE.xs;
+const TAB_GAP = 2;
 
 export type TabItem = {
   /** Must match the route file name in `app/(app)/(tabs)/`. */
@@ -51,7 +51,7 @@ function TabButton({
   const labelStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
     maxWidth: progress.value * 90,
-    marginLeft: progress.value * (SPACE.xs + 2),
+    marginLeft: progress.value * (4 + 2),
   }));
 
   return (
@@ -95,7 +95,7 @@ export function FloatingTabBar({
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.barWrap, { bottom: insets.bottom > 0 ? insets.bottom : SPACE.md }]}
+      style={[styles.barWrap, { bottom: insets.bottom > 0 ? insets.bottom : 12 }]}
     >
       <BlurView
         intensity={70}
@@ -110,7 +110,7 @@ export function FloatingTabBar({
             {
               backgroundColor: colors.primary,
               shadowColor: colors.shadow,
-              left: SPACE.sm,
+              left: 8,
             },
             indicatorStyle,
           ]}
@@ -146,9 +146,9 @@ const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACE.xs,
-    paddingHorizontal: SPACE.sm,
-    paddingVertical: SPACE.sm,
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
     borderRadius: 30,
     borderWidth: 1,
     overflow: 'hidden',
@@ -164,13 +164,13 @@ const styles = StyleSheet.create({
     width: TAB_WIDTH,
     height: 44,
     minWidth: 44,
-    paddingHorizontal: SPACE.md,
+    paddingHorizontal: 12,
     borderRadius: RADIUS.pill,
     zIndex: 1,
   },
   activeIndicator: {
     position: 'absolute',
-    top: SPACE.sm,
+    top: 8,
     height: 44,
     borderRadius: RADIUS.pill,
     shadowOpacity: 0.18,
