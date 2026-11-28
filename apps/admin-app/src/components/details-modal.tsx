@@ -15,10 +15,10 @@ export function DetailsModal({ isOpen, onClose, title, children, size = 'md' }: 
   if (!isOpen) return null;
 
   const sizeWidths = {
-    sm: 448,
-    md: 560,
-    lg: 720,
-    xl: 960,
+    sm: 380,
+    md: 460,
+    lg: 540,
+    xl: 620,
   };
 
   return (
@@ -32,6 +32,7 @@ export function DetailsModal({ isOpen, onClose, title, children, size = 'md' }: 
         justifyContent: 'center',
         background: 'rgba(0, 0, 0, 0.6)',
         backdropFilter: 'blur(4px)',
+        padding: '16px',
       }}
       onClick={onClose}
     >
@@ -40,8 +41,8 @@ export function DetailsModal({ isOpen, onClose, title, children, size = 'md' }: 
           background: 'var(--surface)',
           border: '1px solid var(--border)',
           borderRadius: 16,
-          padding: 24,
-          width: '90%',
+          padding: '24px 28px',
+          width: '100%',
           maxWidth: sizeWidths[size],
           maxHeight: '90vh',
           overflowY: 'auto',
@@ -50,14 +51,14 @@ export function DetailsModal({ isOpen, onClose, title, children, size = 'md' }: 
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text)', margin: 0 }}>{title}</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', margin: 0 }}>{title}</h2>
           <button
             onClick={onClose}
             style={{
               background: 'none',
               border: 'none',
               cursor: 'pointer',
-              padding: 8,
+              padding: 6,
               borderRadius: 8,
               color: 'var(--text-muted)',
               transition: 'background 160ms',
@@ -65,7 +66,7 @@ export function DetailsModal({ isOpen, onClose, title, children, size = 'md' }: 
             onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--surface-2)')}
             onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
         {children}

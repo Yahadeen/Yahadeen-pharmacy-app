@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/server/supabase';
 import { getAuthContext, requireSuperAdmin } from '@/server/auth';
+import { getEmailService } from '@/server/email/email.service';
+import { adminInvitationTemplate } from '@/server/email/templates/admin-invitation';
 
 export async function GET(request: NextRequest) {
   try {
@@ -12,14 +14,23 @@ export async function GET(request: NextRequest) {
 
     const { searchParams } = new URL(request.url);
     const role = searchParams.get('role');
+    const status = searchParams.get('status') || 'pending';
 
     let query = supabaseAdmin
       .from('admin_invites')
       .select('*')
       .order('created_at', { ascending: false });
 
+    if (status) {
+      query = query.eq('status', status);
+    }
+
     if (role) {
-      query = query.eq('role', role);
+      if (role === 'admin') {
+        query = query.in('role', ['admin', 'super_admin']);
+      } else {
+        query = query.eq('role', role);
+      }
     }
 
     const { data: invites, error } = await query;
@@ -77,7 +88,7 @@ export async function POST(request: NextRequest) {
       .select('id')
       .eq('email', email.toLowerCase())
       .eq('status', 'pending')
-      .single();
+      .maybeSingle();
 
     if (existingInvite) {
       return NextResponse.json({ error: 'Pending invite already exists for this email' }, { status: 400 });
@@ -93,6 +104,7 @@ export async function POST(request: NextRequest) {
         department: department || null,
         access: access || null,
         created_by: auth.userId,
+        invited_by: auth.userId,
         expires_at: expiresAt.toISOString(),
         status: 'pending',
         is_used: false,
@@ -105,8 +117,38 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to create invite' }, { status: 500 });
     }
 
-    // TODO: Send email with invite code and registration link
-    // For now, return the invite code so it can be displayed to the admin
+    // Send invitation email (wrapped in try/catch so email failure never blocks invite creation)
+    try {
+      const { data: inviter } = await supabaseAdmin
+        .from('users')
+        .select('full_name')
+        .eq('id', auth.userId)
+        .single();
+
+      const inviterName = inviter?.full_name || 'Yahadeen Admin';
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://yahadeen.ng';
+      const signupUrl = `${appUrl}/signup?code=${code}`;
+
+      const subject = `You're invited to join Yahadeen Pharm Go as ${role.replace('_', ' ')}`;
+      const html = adminInvitationTemplate({
+        recipientName: email.split('@')[0],
+        inviterName,
+        role: role.replace('_', ' ').toUpperCase(),
+        signupUrl,
+        expiryDate: expiresAt.toLocaleDateString('en-NG', { month: 'long', day: 'numeric', year: 'numeric' }),
+        subject,
+      });
+
+      const emailService = getEmailService();
+      await emailService.sendEmail({
+        to: email,
+        subject: `You're invited to join Yahadeen Pharm Go as ${role.replace('_', ' ')}`,
+        html,
+      });
+      console.log(`Admin invitation email sent successfully to ${email}`);
+    } catch (emailErr) {
+      console.warn('Skipped admin invitation email dispatch due to unconfigured/missing service credentials:', emailErr);
+    }
 
     return NextResponse.json({ 
       success: true,

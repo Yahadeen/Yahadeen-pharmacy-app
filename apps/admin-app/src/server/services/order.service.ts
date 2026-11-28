@@ -1,6 +1,10 @@
 import { supabaseAdmin } from '../supabase';
 import { AuthContext } from '../auth';
 import { PushService } from './push.service';
+import { getEmailService } from '../email/email.service';
+import { orderConfirmationTemplate } from '../email/templates/order-confirmation';
+import { orderStatusUpdateTemplate } from '../email/templates/order-status-update';
+import { orderCancelledTemplate } from '../email/templates/order-cancelled';
 
 export interface Order {
   id: string;
@@ -279,7 +283,7 @@ export class OrderService {
       .eq('id', input.address_id)
       .single();
 
-    // Send push notification for new order to all admins and attendants
+    // Send push notification & email for new order
     try {
       await PushService.sendToRoles(['attendant', 'admin', 'super_admin'], {
         title: 'New Order Received',
@@ -291,20 +295,25 @@ export class OrderService {
         },
       });
     } catch (pushError) {
-      // Don't fail the order creation if push fails
       console.error('Failed to send push notification:', pushError);
     }
 
-    return {
+    const createdOrderResult = {
       ...order,
       items: orderItems.map((item, idx) => ({
         id: `temp-${idx}`,
         order_id: order.id,
         ...item,
         created_at: order.created_at,
+        product: products.find((p) => p.id === item.product_id),
       })),
       address: orderAddress || undefined,
     };
+
+    // Dispatch confirmation email asynchronously
+    void this.sendCustomerOrderEmail(createdOrderResult, 'created');
+
+    return createdOrderResult;
   }
 
   /**
@@ -406,6 +415,9 @@ export class OrderService {
       // Don't fail the order update if push fails
       console.error('Failed to send push notification:', pushError);
     }
+
+    // Dispatch order status change email asynchronously
+    void this.sendCustomerOrderEmail(data, input.status === 'cancelled' ? 'cancelled' : 'status_update');
 
     return data;
   }
@@ -521,5 +533,93 @@ export class OrderService {
     }
 
     return stats;
+  }
+
+  /**
+   * Helper to send rich HTML transactional emails to customers
+   */
+  private static async sendCustomerOrderEmail(
+    order: any,
+    type: 'created' | 'status_update' | 'cancelled' | 'paid'
+  ): Promise<void> {
+    try {
+      if (!order?.customer_id) return;
+
+      const { data: customer } = await supabaseAdmin
+        .from('users')
+        .select('email, full_name')
+        .eq('id', order.customer_id)
+        .single();
+
+      if (!customer?.email) return;
+
+      const emailService = getEmailService();
+      const recipientName = customer.full_name || 'Valued Customer';
+      const formatCurrency = (kobo: number) => `₦${(kobo / 100).toLocaleString()}`;
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://yahadeen.ng';
+
+      let html = '';
+      let subject = '';
+
+      if (type === 'created') {
+        subject = `Order Confirmed - #${order.code}`;
+        const itemsList = (order.items || []).map((i: any) => ({
+          name: i.product?.name || i.name_snapshot || 'Medicine Item',
+          quantity: i.quantity || i.qty || 1,
+          price: formatCurrency(i.total_kobo || ((i.unit_price_kobo || 0) * (i.quantity || 1))),
+        }));
+
+        html = orderConfirmationTemplate({
+          recipientName,
+          orderCode: order.code,
+          items: itemsList,
+          total: formatCurrency(order.total_kobo || 0),
+          deliveryAddress: order.address
+            ? `${order.address.address_line1}, ${order.address.city}, ${order.address.state}`
+            : undefined,
+          trackOrderUrl: `${appUrl}/orders/${order.id}`,
+          subject,
+        });
+      } else if (type === 'cancelled') {
+        subject = `Order Cancelled - #${order.code}`;
+        html = orderCancelledTemplate({
+          recipientName,
+          orderCode: order.code,
+          cancellationReason: order.cancellation_reason || 'Order was cancelled',
+          supportUrl: `${appUrl}/support`,
+          subject,
+        });
+      } else if (type === 'status_update') {
+        const rawStatus = order.status || 'updated';
+        const formattedStatus = rawStatus.replace(/_/g, ' ').toUpperCase();
+        let badge: 'success' | 'warning' | 'info' | 'error' = 'info';
+
+        if (rawStatus === 'delivered' || rawStatus === 'paid') badge = 'success';
+        else if (rawStatus === 'cancelled') badge = 'error';
+        else if (rawStatus === 'out_for_delivery') badge = 'warning';
+
+        subject = `Order Update: #${order.code} - ${formattedStatus}`;
+        html = orderStatusUpdateTemplate({
+          recipientName,
+          orderCode: order.code,
+          status: formattedStatus,
+          statusBadge: badge,
+          message: `Your order status has been updated to ${formattedStatus}. We are keeping your medicine delivery moving smoothly.`,
+          trackOrderUrl: `${appUrl}/orders/${order.id}`,
+          subject,
+        });
+      }
+
+      if (html && subject) {
+        await emailService.sendEmail({
+          to: customer.email,
+          subject,
+          html,
+        });
+        console.log(`Email sent successfully to ${customer.email} for order ${order.code} (${type})`);
+      }
+    } catch (error) {
+      console.error('Failed to send customer order email:', error);
+    }
   }
 }

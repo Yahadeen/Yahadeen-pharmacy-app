@@ -184,6 +184,7 @@ export async function POST(request: NextRequest) {
       .from('admin_invites')
       .update({
         is_used: true,
+        status: 'used',
         used_at: new Date().toISOString(),
       })
       .eq('id', invite.id);

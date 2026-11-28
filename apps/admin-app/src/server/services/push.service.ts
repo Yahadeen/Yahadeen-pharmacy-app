@@ -127,11 +127,6 @@ export class PushService {
     tokens: string[],
     payload: Omit<PushNotificationPayload, 'to'>
   ): Promise<{ success: number; failed: number }> {
-    if (!process.env.EXPO_ACCESS_TOKEN) {
-      console.warn('Push notifications not configured: Missing EXPO_ACCESS_TOKEN');
-      return { success: 0, failed: tokens.length };
-    }
-
     if (!tokens || tokens.length === 0) {
       return { success: 0, failed: 0 };
     }
@@ -140,6 +135,13 @@ export class PushService {
       let success = 0;
       let failed = 0;
       const uniqueTokens = [...new Set(tokens)];
+
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (process.env.EXPO_ACCESS_TOKEN) {
+        headers['Authorization'] = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+      }
 
       for (let i = 0; i < uniqueTokens.length; i += 100) {
         const chunk = uniqueTokens.slice(i, i + 100);
@@ -150,14 +152,13 @@ export class PushService {
           body: payload.body,
           data: payload.data || {},
           priority: payload.priority || 'high',
+          badge: 1,
+          channelId: 'default',
         }));
 
         const response = await fetch('https://exp.host/--/api/v2/push/send', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${process.env.EXPO_ACCESS_TOKEN}`,
-          },
+          headers,
           body: JSON.stringify(messages),
         });
 

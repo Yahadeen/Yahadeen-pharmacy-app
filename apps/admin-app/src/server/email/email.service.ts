@@ -70,8 +70,9 @@ export class EmailService {
    * Send email via Zoho Mail API
    */
   private async sendViaZoho(options: EmailOptions): Promise<{ success: boolean; error?: string }> {
-    if (!this.config.zoho) {
-      throw new Error('Zoho configuration not provided');
+    if (!this.config.zoho || !this.config.zoho.clientId || !this.config.zoho.refreshToken) {
+      console.warn('Zoho Mail configuration incomplete. Skipping email send.');
+      return { success: false, error: 'Zoho configuration missing or incomplete' };
     }
 
     const { zoho } = this.config;

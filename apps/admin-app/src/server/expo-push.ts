@@ -24,10 +24,8 @@ export async function sendExpoPushNotification(
   body: string,
   data?: Record<string, any>
 ): Promise<ExpoPushResponse> {
-  const accessToken = process.env.EXPO_ACCESS_TOKEN;
-  
-  if (!accessToken) {
-    throw new Error('EXPO_ACCESS_TOKEN is not configured');
+  if (!pushTokens || pushTokens.length === 0) {
+    return { data: [] };
   }
 
   const message: ExpoPushMessage = {
@@ -39,13 +37,17 @@ export async function sendExpoPushNotification(
     priority: 'high',
   };
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (process.env.EXPO_ACCESS_TOKEN) {
+    headers['Authorization'] = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
+  }
+
   try {
     const response = await fetch('https://exp.host/--/api/v2/push/send', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${accessToken}`,
-      },
+      headers,
       body: JSON.stringify(message),
     });
 

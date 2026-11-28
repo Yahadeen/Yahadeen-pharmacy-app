@@ -24,6 +24,9 @@ export default function AdminsPage() {
     phone: '',
     department: '',
   });
+  const [inviteSuccessModalOpen, setInviteSuccessModalOpen] = useState(false);
+  const [createdInviteCode, setCreatedInviteCode] = useState('');
+  const [inviteError, setInviteError] = useState('');
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
@@ -88,6 +91,7 @@ export default function AdminsPage() {
 
   const handleCreateAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
+    setInviteError('');
     try {
       const token = localStorage.getItem('auth_token');
       const response = await fetch('/api/admin/invites', {
@@ -103,14 +107,16 @@ export default function AdminsPage() {
         const data = await response.json();
         setCreateModalOpen(false);
         setFormData({ email: '', role: 'admin', department: '', access: {} });
-        alert(`Invite created successfully! Invite code: ${data.invite_code}`);
+        setCreatedInviteCode(data.invite_code);
+        setInviteSuccessModalOpen(true);
         fetchInvites();
       } else {
-        alert('Failed to create invite');
+        const errData = await response.json().catch(() => ({}));
+        setInviteError(errData.error || 'Failed to create invite');
       }
     } catch (error) {
       console.error('Failed to create invite:', error);
-      alert('Failed to create invite');
+      setInviteError('Failed to create invite');
     }
   };
 
@@ -891,6 +897,43 @@ export default function AdminsPage() {
             </div>
           </div>
         </form>
+      </FormModal>
+
+      {/* Success Modal */}
+      <FormModal
+        isOpen={inviteSuccessModalOpen}
+        onClose={() => setInviteSuccessModalOpen(false)}
+        title="Admin Invitation Sent"
+        size="sm"
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: 0, lineHeight: 1.5 }}>
+            The invitation email has been sent successfully. You can also share the invite code directly with the admin:
+          </p>
+          <div style={{ padding: 16, borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--border)', textAlign: 'center' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4 }}>INVITE CODE</div>
+            <div style={{ fontSize: 24, fontWeight: 900, color: 'var(--brand)', letterSpacing: 2 }}>{createdInviteCode}</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard.writeText(createdInviteCode);
+              alert('Invite code copied to clipboard!');
+            }}
+            style={{
+              padding: '10px 16px',
+              borderRadius: 8,
+              border: '1px solid var(--border)',
+              background: 'var(--surface-2)',
+              color: 'var(--text)',
+              fontWeight: 600,
+              cursor: 'pointer',
+              fontSize: 14,
+            }}
+          >
+            Copy Code
+          </button>
+        </div>
       </FormModal>
     </div>
   );

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/server/supabase';
 import { verifyTransaction } from '@/server/paystack';
 import { PushService } from '@/server/services/push.service';
+import { getEmailService } from '@/server/email/email.service';
+import { paymentSuccessTemplate } from '@/server/email/templates/payment-success';
 
 export async function POST(request: NextRequest) {
   try {
@@ -104,6 +106,47 @@ export async function POST(request: NextRequest) {
         });
       } catch (pushError) {
         console.error('Failed to send payment push notification:', pushError);
+      }
+
+      // Send Payment Confirmation Email
+      try {
+        const { data: customer } = await supabaseAdmin
+          .from('users')
+          .select('email, full_name')
+          .eq('id', order.customer_id)
+          .single();
+
+        if (customer?.email) {
+          const emailService = getEmailService();
+          const formatCurrency = (kobo: number) => `₦${(kobo / 100).toLocaleString()}`;
+          const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://yahadeen.ng';
+
+          const html = paymentSuccessTemplate({
+            recipientName: customer.full_name || 'Valued Customer',
+            orderCode: order.code,
+            amount: formatCurrency(payment.amount_kobo || 0),
+            paymentMethod: 'Paystack Card/Bank Transfer',
+            transactionReference: reference,
+            paymentDate: new Date().toLocaleDateString('en-NG', {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            }),
+            receiptUrl: `${appUrl}/orders/${order.id}`,
+            subject: `Payment Receipt - Order #${order.code}`,
+          });
+
+          await emailService.sendEmail({
+            to: customer.email,
+            subject: `Payment Successful - Order #${order.code}`,
+            html,
+          });
+          console.log(`Payment receipt email sent to ${customer.email} for order ${order.code}`);
+        }
+      } catch (emailError) {
+        console.error('Failed to send payment receipt email:', emailError);
       }
     }
 

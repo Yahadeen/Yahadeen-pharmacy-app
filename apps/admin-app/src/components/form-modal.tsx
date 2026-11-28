@@ -14,11 +14,11 @@ interface FormModalProps {
 export function FormModal({ isOpen, onClose, title, children, size = 'md' }: FormModalProps) {
   if (!isOpen) return null;
 
-  const sizeClasses = {
-    sm: 'max-w-md',
-    md: 'max-w-lg',
-    lg: 'max-w-2xl',
-    xl: 'max-w-4xl',
+  const sizeWidths = {
+    sm: 380,
+    md: 460,
+    lg: 540,
+    xl: 620,
   };
 
   return (
@@ -32,6 +32,7 @@ export function FormModal({ isOpen, onClose, title, children, size = 'md' }: For
         justifyContent: 'center',
         background: 'rgba(0, 0, 0, 0.6)',
         backdropFilter: 'blur(4px)',
+        padding: '16px',
       }}
       onClick={onClose}
     >
@@ -40,9 +41,9 @@ export function FormModal({ isOpen, onClose, title, children, size = 'md' }: For
           background: 'var(--surface)',
           border: '1px solid var(--border)',
           borderRadius: 16,
-          padding: 24,
-          width: '90%',
-          maxWidth: sizeClasses[size],
+          padding: '24px 28px',
+          width: '100%',
+          maxWidth: sizeWidths[size],
           maxHeight: '90vh',
           overflowY: 'auto',
           boxShadow: 'var(--shadow)',
@@ -50,14 +51,14 @@ export function FormModal({ isOpen, onClose, title, children, size = 'md' }: For
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
-          <h2 style={{ fontSize: 20, fontWeight: 700, color: 'var(--text)', margin: 0 }}>{title}</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', margin: 0 }}>{title}</h2>
           <button
             onClick={onClose}
             style={{
               background: 'none',
               border: 'none',
               cursor: 'pointer',
-              padding: 8,
+              padding: 6,
               borderRadius: 8,
               color: 'var(--text-muted)',
               transition: 'background 160ms',
@@ -65,7 +66,7 @@ export function FormModal({ isOpen, onClose, title, children, size = 'md' }: For
             onMouseEnter={(e) => (e.currentTarget.style.background = 'var(--surface-2)')}
             onMouseLeave={(e) => (e.currentTarget.style.background = 'none')}
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
         {children}
