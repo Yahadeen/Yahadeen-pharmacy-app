@@ -8,10 +8,28 @@ import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated'
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSession } from '@/src/state/SessionProvider';
 
-const DUTIES = [
-  { icon: 'clipboard', title: 'Orders', body: 'Review paid orders and prescriptions.' },
-  { icon: 'archive', title: 'Stock', body: 'Keep item availability accurate.' },
-  { icon: 'message-circle', title: 'Support', body: 'Reply while the queue keeps moving.' },
+const FEATURES = [
+  {
+    icon: 'list',
+    title: 'Order Queue',
+    desc: 'Verify prescriptions & advance fulfillment steps',
+    color: '#38BDF8',
+    bg: 'rgba(56, 189, 248, 0.12)',
+  },
+  {
+    icon: 'package',
+    title: 'Stock Audit',
+    desc: 'Monitor inventory levels & log batch movements',
+    color: '#4ADE80',
+    bg: 'rgba(74, 222, 128, 0.12)',
+  },
+  {
+    icon: 'message-square',
+    title: 'Live Support',
+    desc: 'Chat directly with customers & delivery riders',
+    color: '#FBBF24',
+    bg: 'rgba(251, 191, 36, 0.12)',
+  },
 ] as const;
 
 export default function Welcome() {
@@ -20,125 +38,156 @@ export default function Welcome() {
 
   return (
     <View style={styles.root}>
+      {/* Deep Rich Gradient Background */}
       <LinearGradient
-        colors={['#071126', '#0A2565', '#075A74']}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+        colors={['#030712', '#081530', '#0B2554', '#051126']}
+        locations={[0, 0.35, 0.75, 1]}
+        start={{ x: 0.1, y: 0 }}
+        end={{ x: 0.9, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-      <View style={styles.topBand} />
+
+      {/* Glow Orbs */}
+      <View style={styles.glowOrbTop} />
+      <View style={styles.glowOrbBottom} />
 
       <SafeAreaView style={styles.safe}>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
-          <Animated.View entering={FadeIn.duration(420)} style={styles.brand}>
-            <View style={styles.logoTile}>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+        >
+          {/* Header Brand Badge */}
+          <Animated.View entering={FadeIn.duration(450)} style={styles.header}>
+            <View style={styles.logoFrame}>
               <Image
                 source={require('../../assets/images/logo.png')}
                 style={styles.logo}
                 contentFit="contain"
               />
             </View>
-            <Text style={styles.wordmark}>Yahadeen Pharm Go</Text>
-            <Text style={styles.appLabel}>Staff workspace</Text>
+            <View style={styles.brandTitleGroup}>
+              <Text style={styles.brandName}>Yahadeen Pharm Go</Text>
+              <View style={styles.staffTag}>
+                <View style={styles.activeDot} />
+                <Text style={styles.staffTagText}>Staff Operations Console</Text>
+              </View>
+            </View>
           </Animated.View>
 
-          <Animated.View entering={FadeInDown.delay(100).duration(520)} style={styles.hero}>
-            <View style={styles.roleBadge}>
-              <Feather name="shield" size={14} color="#DDF6E8" />
-              <Text style={styles.roleBadgeText}>Attendant console</Text>
-            </View>
-            <Text style={styles.title}>Keep the pharmacy queue moving.</Text>
+          {/* Hero Headline */}
+          <Animated.View entering={FadeInDown.delay(120).duration(500)} style={styles.hero}>
+            <Text style={styles.title}>Pharmacy Counter & Queue Operations</Text>
             <Text style={styles.subtitle}>
-              Confirm orders, review prescriptions, manage stock checks, and keep every customer
-              updated from one focused screen.
+              Streamline order fulfillment, verify digital prescriptions, audit stock in real time, and coordinate delivery.
             </Text>
           </Animated.View>
 
+          {/* Error / Wrong App Warning if applicable */}
           {!!wrongAppError && (
-            <Animated.View entering={FadeInDown.delay(165).duration(440)} style={styles.notice}>
-              <Feather name="alert-circle" size={17} color="#FFD3D8" />
+            <Animated.View entering={FadeInDown.delay(160).duration(400)} style={styles.noticeBox}>
+              <Feather name="alert-circle" size={18} color="#FCA5A5" />
               <Text style={styles.noticeText}>{wrongAppError}</Text>
             </Animated.View>
           )}
 
-          <Animated.View entering={FadeInUp.delay(210).duration(560)} style={styles.consoleShell}>
-            <View style={styles.console}>
-              <View style={styles.consoleHeader}>
-                <View>
-                  <Text style={styles.panelLabel}>Queue now</Text>
-                  <Text style={styles.panelValue}>7 active orders</Text>
-                </View>
-                <View style={styles.liveBadge}>
-                  <View style={styles.liveDot} />
-                  <Text style={styles.liveText}>Live</Text>
-                </View>
+          {/* Interactive Live Queue Preview Card */}
+          <Animated.View entering={FadeInUp.delay(200).duration(550)} style={styles.previewCard}>
+            <View style={styles.cardHeader}>
+              <View>
+                <Text style={styles.cardHeaderLabel}>LIVE WORKSPACE PULSE</Text>
+                <Text style={styles.cardHeaderTitle}>Fulfillment Counter</Text>
               </View>
+              <View style={styles.livePill}>
+                <View style={styles.livePulseDot} />
+                <Text style={styles.livePillText}>Online</Text>
+              </View>
+            </View>
 
-              <View style={styles.featuredOrder}>
-                <View style={styles.orderIcon}>
-                  <Feather name="package" size={20} color={BRAND.blue} />
-                </View>
-                <View style={styles.orderCopy}>
-                  <Text style={styles.orderCode}>YD-410084</Text>
-                  <Text style={styles.orderMeta}>Ready for pickup - prescription attached</Text>
-                </View>
-                <Feather name="chevron-right" size={20} color="#95A2B5" />
+            {/* Metric Chips Row */}
+            <View style={styles.metricsRow}>
+              <View style={styles.metricChip}>
+                <Text style={styles.metricValue}>7</Text>
+                <Text style={styles.metricLabel}>Pending Queue</Text>
               </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricChip}>
+                <Text style={styles.metricValue}>12m</Text>
+                <Text style={styles.metricLabel}>Avg. Pack Time</Text>
+              </View>
+              <View style={styles.metricDivider} />
+              <View style={styles.metricChip}>
+                <Text style={styles.metricValue}>100%</Text>
+                <Text style={styles.metricLabel}>Rx Verified</Text>
+              </View>
+            </View>
 
-              <View style={styles.stats}>
-                <View style={styles.stat}>
-                  <Text style={styles.statValue}>3</Text>
-                  <Text style={styles.statLabel}>Paid</Text>
-                </View>
-                <View style={styles.stat}>
-                  <Text style={styles.statValue}>2</Text>
-                  <Text style={styles.statLabel}>Packed</Text>
-                </View>
-                <View style={styles.stat}>
-                  <Text style={styles.statValue}>4</Text>
-                  <Text style={styles.statLabel}>Support</Text>
-                </View>
+            {/* Featured Active Order Item */}
+            <View style={styles.activeOrderBox}>
+              <View style={styles.orderIconCircle}>
+                <Feather name="clock" size={18} color="#0036B6" />
               </View>
+              <View style={styles.orderInfo}>
+                <View style={styles.orderHeaderRow}>
+                  <Text style={styles.orderCode}>Order #YD-410084</Text>
+                  <Text style={{ fontSize: 11, fontWeight: '800', color: '#10BF41' }}>NEW</Text>
+                </View>
+                <Text style={styles.orderDesc}>Amlodipine 5mg x2 · Prescription Attached</Text>
+              </View>
+              <Feather name="chevron-right" size={18} color="#94A3B8" />
             </View>
           </Animated.View>
 
-          <View style={styles.dutyGrid}>
-            {DUTIES.map((duty, index) => (
+          {/* Feature Highlights Grid */}
+          <View style={styles.featureList}>
+            {FEATURES.map((item, idx) => (
               <Animated.View
-                key={duty.title}
-                entering={FadeInDown.delay(300 + index * 70).duration(440)}
-                style={styles.duty}
+                key={item.title}
+                entering={FadeInDown.delay(280 + idx * 80).duration(450)}
+                style={styles.featureCard}
               >
-                <View style={styles.dutyIcon}>
-                  <Feather name={duty.icon} size={18} color="#BEE9D2" />
+                <View style={[styles.featureIconBox, { backgroundColor: item.bg }]}>
+                  <Feather name={item.icon as any} size={20} color={item.color} />
                 </View>
-                <Text style={styles.dutyTitle}>{duty.title}</Text>
-                <Text style={styles.dutyBody}>{duty.body}</Text>
+                <View style={styles.featureCopy}>
+                  <Text style={styles.featureTitle}>{item.title}</Text>
+                  <Text style={styles.featureDesc}>{item.desc}</Text>
+                </View>
               </Animated.View>
             ))}
           </View>
 
-          <Animated.View entering={FadeInUp.delay(520).duration(520)} style={styles.actions}>
+          {/* Primary Action Buttons */}
+          <Animated.View entering={FadeInUp.delay(500).duration(500)} style={styles.actionGroup}>
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/(auth)/login')}
-              style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.btnPrimary, pressed && styles.btnPressed]}
             >
-              <Text style={styles.primaryText}>Sign in to workspace</Text>
-              <Feather name="arrow-right" size={18} color={BRAND.blueDeep} />
+              <LinearGradient
+                colors={['#FFFFFF', '#F1F5F9']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.btnGradient}
+              >
+                <Text style={styles.btnPrimaryText}>Sign in to Workspace</Text>
+                <View style={styles.btnIconBadge}>
+                  <Feather name="arrow-right" size={16} color="#0036B6" />
+                </View>
+              </LinearGradient>
             </Pressable>
 
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/(auth)/signup' as any)}
-              style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.btnSecondary, pressed && styles.btnPressed]}
             >
-              <Text style={styles.secondaryText}>Create account with invite code</Text>
+              <Text style={styles.btnSecondaryText}>Staff Onboarding & Invitation</Text>
             </Pressable>
           </Animated.View>
 
-          <Text style={styles.footer}>
-            Use the customer app for shopping. Staff access is managed by pharmacy admins.
+          {/* Footer Disclaimer */}
+          <Text style={styles.footerNote}>
+            Restricted to authorized pharmacy personnel. Contact your administrator for access credentials.
           </Text>
         </ScrollView>
       </SafeAreaView>
@@ -147,224 +196,280 @@ export default function Welcome() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#071126' },
+  root: { flex: 1, backgroundColor: '#030712' },
   safe: { flex: 1 },
-  topBand: {
+
+  glowOrbTop: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 230,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderBottomLeftRadius: 36,
-    borderBottomRightRadius: 36,
+    top: -60,
+    right: -40,
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: 'rgba(0, 54, 182, 0.25)',
+    filter: 'blur(50px)',
   },
+  glowOrbBottom: {
+    position: 'absolute',
+    bottom: 40,
+    left: -60,
+    width: 280,
+    height: 280,
+    borderRadius: 140,
+    backgroundColor: 'rgba(16, 191, 65, 0.15)',
+    filter: 'blur(60px)',
+  },
+
   content: {
     flexGrow: 1,
     paddingHorizontal: SPACE.xl,
-    paddingTop: SPACE.lg,
-    paddingBottom: SPACE.xl,
+    paddingTop: SPACE.md,
+    paddingBottom: SPACE.xl * 1.5,
     justifyContent: 'center',
   },
-  brand: { alignItems: 'center' },
-  logoTile: {
-    width: 76,
-    height: 76,
-    borderRadius: 24,
+
+  /* Header */
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    marginBottom: SPACE.lg,
+  },
+  logoFrame: {
+    width: 54,
+    height: 54,
+    borderRadius: 16,
     backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.3)',
     shadowColor: '#000000',
-    shadowOpacity: 0.2,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
-  logo: { width: 58, height: 58 },
-  wordmark: { marginTop: SPACE.md, fontSize: 20, fontWeight: '900', color: '#FFFFFF' },
-  appLabel: {
-    marginTop: 4,
-    fontSize: 12,
-    fontWeight: '900',
-    color: '#AAB8D2',
-    textTransform: 'uppercase',
-  },
-  hero: { marginTop: SPACE.xl, alignItems: 'center' },
-  roleBadge: {
+  logo: { width: 40, height: 40 },
+  brandTitleGroup: { flex: 1 },
+  brandName: { fontSize: 18, fontWeight: '900', color: '#FFFFFF', letterSpacing: -0.3 },
+  staffTag: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: 8,
-    borderRadius: RADIUS.pill,
-    backgroundColor: 'rgba(34,197,94,0.14)',
-    borderWidth: 1,
-    borderColor: 'rgba(190,233,210,0.24)',
+    gap: 6,
+    marginTop: 2,
   },
-  roleBadgeText: {
-    fontSize: 12,
-    fontWeight: '900',
-    color: '#DDF6E8',
+  activeDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#4ADE80',
+  },
+  staffTagText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#94A3B8',
     textTransform: 'uppercase',
+    letterSpacing: 0.5,
   },
+
+  /* Hero */
+  hero: { marginBottom: SPACE.xl },
   title: {
-    marginTop: SPACE.lg,
-    maxWidth: 330,
-    textAlign: 'center',
-    fontSize: 34,
-    lineHeight: 39,
+    fontSize: 30,
+    lineHeight: 36,
     fontWeight: '900',
     color: '#FFFFFF',
-    letterSpacing: 0,
+    letterSpacing: -0.5,
+    marginBottom: SPACE.sm,
   },
   subtitle: {
-    marginTop: SPACE.md,
-    maxWidth: 338,
-    textAlign: 'center',
-    fontSize: 15,
-    lineHeight: 22,
-    fontWeight: '600',
-    color: '#B7C4D9',
+    fontSize: 14,
+    lineHeight: 21,
+    fontWeight: '500',
+    color: '#94A3B8',
   },
-  notice: {
-    marginTop: SPACE.lg,
+
+  noticeBox: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     gap: SPACE.sm,
     padding: SPACE.md,
     borderRadius: RADIUS.lg,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(239, 68, 68, 0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+    marginBottom: SPACE.lg,
   },
-  noticeText: { flex: 1, fontSize: 13, lineHeight: 19, fontWeight: '800', color: '#FFFFFF' },
-  consoleShell: { marginTop: SPACE.xxl, alignItems: 'center' },
-  console: {
-    width: '100%',
-    maxWidth: 390,
-    borderRadius: 28,
-    backgroundColor: '#FFFFFF',
+  noticeText: { flex: 1, fontSize: 13, lineHeight: 18, fontWeight: '700', color: '#FECDD3' },
+
+  /* Preview Card */
+  previewCard: {
+    borderRadius: 24,
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
     padding: SPACE.lg,
+    marginBottom: SPACE.xl,
     shadowColor: '#000000',
-    shadowOpacity: 0.25,
-    shadowRadius: 28,
-    shadowOffset: { width: 0, height: 16 },
+    shadowOpacity: 0.3,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
     elevation: 8,
   },
-  consoleHeader: {
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACE.md,
+  },
+  cardHeaderLabel: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.8,
+  },
+  cardHeaderTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    marginTop: 2,
+  },
+  livePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    backgroundColor: 'rgba(74, 222, 128, 0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(74, 222, 128, 0.3)',
+  },
+  livePulseDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#4ADE80',
+  },
+  livePillText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#4ADE80',
+  },
+
+  metricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingVertical: SPACE.md,
+    paddingHorizontal: SPACE.xs,
+    borderRadius: RADIUS.lg,
+    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
+    marginBottom: SPACE.md,
+  },
+  metricChip: { alignItems: 'center', flex: 1 },
+  metricValue: { fontSize: 18, fontWeight: '900', color: '#FFFFFF' },
+  metricLabel: { fontSize: 10, fontWeight: '700', color: '#94A3B8', marginTop: 2 },
+  metricDivider: { width: 1, height: 24, backgroundColor: 'rgba(255, 255, 255, 0.1)' },
+
+  activeOrderBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    padding: SPACE.md,
+    borderRadius: RADIUS.md,
+    backgroundColor: '#FFFFFF',
+  },
+  orderIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: 'rgba(0, 54, 182, 0.1)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  orderInfo: { flex: 1 },
+  orderHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: SPACE.md,
   },
-  panelLabel: { fontSize: 12, fontWeight: '800', color: '#748096' },
-  panelValue: { marginTop: 2, fontSize: 22, fontWeight: '900', color: BRAND.blueDeep },
-  liveBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: 8,
-    borderRadius: RADIUS.pill,
-    backgroundColor: '#EEF8F2',
-  },
-  liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: BRAND.green },
-  liveText: { fontSize: 12, fontWeight: '900', color: '#158449' },
-  featuredOrder: {
-    marginTop: SPACE.xl,
+  orderCode: { fontSize: 13, fontWeight: '800', color: '#0F172A' },
+  orderDesc: { fontSize: 11, fontWeight: '600', color: '#64748B', marginTop: 2 },
+
+  /* Features List */
+  featureList: { gap: SPACE.sm, marginBottom: SPACE.xl },
+  featureCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACE.md,
     padding: SPACE.md,
     borderRadius: RADIUS.lg,
-    backgroundColor: '#F4F7FC',
+    backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.08)',
   },
-  orderIcon: {
+  featureIconBox: {
     width: 42,
     height: 42,
-    borderRadius: RADIUS.md,
-    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  orderCopy: { flex: 1 },
-  orderCode: { fontSize: 15, fontWeight: '900', color: BRAND.blueDeep },
-  orderMeta: { marginTop: 2, fontSize: 12, lineHeight: 17, fontWeight: '700', color: '#657284' },
-  stats: { marginTop: SPACE.lg, flexDirection: 'row', gap: SPACE.sm },
-  stat: {
-    flex: 1,
+  featureCopy: { flex: 1 },
+  featureTitle: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
+  featureDesc: { fontSize: 12, fontWeight: '500', color: '#94A3B8', marginTop: 2 },
+
+  /* Actions */
+  actionGroup: { gap: SPACE.md, marginBottom: SPACE.lg },
+  btnPrimary: {
     borderRadius: RADIUS.lg,
-    backgroundColor: '#F8FAFD',
-    paddingVertical: SPACE.md,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E5ECF6',
+    overflow: 'hidden',
+    shadowColor: '#000000',
+    shadowOpacity: 0.3,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 6,
   },
-  statValue: { fontSize: 22, fontWeight: '900', color: BRAND.blueDeep },
-  statLabel: { marginTop: 2, fontSize: 11, fontWeight: '900', color: '#748096' },
-  dutyGrid: { marginTop: SPACE.xl, flexDirection: 'row', gap: SPACE.sm },
-  duty: {
-    flex: 1,
-    minHeight: 122,
-    borderRadius: RADIUS.lg,
-    backgroundColor: 'rgba(255,255,255,0.09)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    padding: SPACE.md,
-    alignItems: 'center',
-  },
-  dutyIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dutyTitle: { marginTop: SPACE.sm, fontSize: 13, fontWeight: '900', color: '#FFFFFF' },
-  dutyBody: {
-    marginTop: 4,
-    textAlign: 'center',
-    fontSize: 11,
-    lineHeight: 15,
-    fontWeight: '700',
-    color: '#B7C4D9',
-  },
-  actions: { marginTop: SPACE.xl, gap: SPACE.md },
-  primaryButton: {
-    minHeight: 58,
-    borderRadius: RADIUS.lg,
-    backgroundColor: '#FFFFFF',
+  btnGradient: {
+    minHeight: 56,
+    paddingHorizontal: SPACE.lg,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: SPACE.sm,
-    shadowColor: '#000000',
-    shadowOpacity: 0.2,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 5,
+    gap: SPACE.md,
   },
-  primaryText: { fontSize: 16, fontWeight: '900', color: BRAND.blueDeep },
-  secondaryButton: {
-    minHeight: 52,
+  btnPrimaryText: { fontSize: 16, fontWeight: '900', color: '#0F172A' },
+  btnIconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: 'rgba(0, 54, 182, 0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  btnSecondary: {
+    minHeight: 50,
     borderRadius: RADIUS.lg,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.18)',
+    borderColor: 'rgba(255, 255, 255, 0.16)',
   },
-  secondaryText: { fontSize: 15, fontWeight: '900', color: '#FFFFFF' },
-  pressed: { opacity: 0.86, transform: [{ scale: 0.99 }] },
-  footer: {
-    marginTop: SPACE.lg,
+  btnSecondaryText: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
+
+  btnPressed: { opacity: 0.88, transform: [{ scale: 0.98 }] },
+
+  footerNote: {
     textAlign: 'center',
-    fontSize: 12,
-    lineHeight: 18,
-    fontWeight: '600',
-    color: '#AAB8D2',
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: '500',
+    color: '#64748B',
   },
 });

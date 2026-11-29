@@ -1,17 +1,37 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthContext, requireAdmin, requireStaff } from '@/server/auth';
-import { ProductService } from '@/server/services';
+import { ProductService, StoreService } from '@/server/services';
+
+/** Matches no store — used to return an empty catalogue for unrouted customers. */
+const NO_STORE = '00000000-0000-0000-0000-000000000000';
 
 export async function GET(request: NextRequest) {
   try {
+    const auth = await getAuthContext(request).catch(() => null);
     const { searchParams } = new URL(request.url);
 
     const categoryParam = searchParams.get('category_id') || searchParams.get('category');
     const pageParam = searchParams.get('page');
     const pageSizeParam = searchParams.get('page_size');
 
-    // For admin dashboard (no pagination), use no limit/offset
-    // For mobile apps with pagination, calculate limit/offset
+    const storeIdParam = searchParams.get('store_id');
+    const safeStoreParam = storeIdParam && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(storeIdParam)
+      ? storeIdParam
+      : undefined;
+
+    let storeIdFilter: string | undefined;
+    if (auth?.role === 'super_admin') {
+      storeIdFilter = safeStoreParam;
+    } else if (auth?.role === 'customer') {
+      // Customers are always scoped to their routed branch — resolved
+      // server-side from the default address when the param is absent, so a
+      // missing client param can never leak other stores' products. No routed
+      // store means an empty catalogue, not the whole marketplace.
+      storeIdFilter = (await StoreService.resolveStoreForCustomer(auth.userId, safeStoreParam)) ?? NO_STORE;
+    } else {
+      storeIdFilter = auth?.storeId || undefined;
+    }
+
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) :
                  pageSizeParam ? parseInt(pageSizeParam!) : undefined;
     const offset = searchParams.get('offset') ? parseInt(searchParams.get('offset')!) :
@@ -26,12 +46,11 @@ export async function GET(request: NextRequest) {
       limit,
       offset,
       sort: searchParams.get('sort') || undefined,
+      store_id: storeIdFilter || undefined,
     };
 
     const products = await ProductService.getProducts(filters);
 
-    // For admin dashboard (no pagination params), return array directly
-    // For mobile app, return paginated response when pagination params are present
     if (limit !== undefined && offset !== undefined) {
       return NextResponse.json({
         items: products,
@@ -41,7 +60,6 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Mobile app without pagination params - return paginated format with all items
     if (searchParams.has('q') || searchParams.has('category') || searchParams.has('in_stock_only') || searchParams.has('sort')) {
       return NextResponse.json({
         items: products,

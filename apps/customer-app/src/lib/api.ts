@@ -12,6 +12,7 @@ import type {
   CreateOrderPayload,
   DeliveryQuote,
   OrderDetail,
+  NearestStoreResult,
   OrderSummary,
   Paginated,
   Product,
@@ -204,7 +205,7 @@ export const api = {
 
   /* ------------------------------------------------------------ catalogue -- */
   categories: {
-    list: () => request<Category[]>('/api/categories', { auth: false }),
+    list: () => request<Category[]>('/api/categories'),
   },
 
   products: {
@@ -213,17 +214,27 @@ export const api = {
         `/api/products${qs({
           q: query.q,
           category: query.category,
+          store_id: query.store_id,
           in_stock_only: query.in_stock_only,
           sort: query.sort,
           page: query.page,
           page_size: query.page_size,
         })}`,
-        { auth: false },
       ),
-    get: (id: string) => request<ProductWithStock>(`/api/products/${id}`, { auth: false }),
+    get: (id: string) => request<ProductWithStock>(`/api/products/${id}`),
     /** Featured / "popular this week" rail on the home screen. */
-    featured: () => request<ProductWithStock[]>('/api/products/featured', { auth: false }),
+    featured: (storeId?: string) =>
+      request<ProductWithStock[]>(`/api/products/featured${qs({ store_id: storeId })}`),
     watchRestock: (id: string) => request<void>(`/api/products/${id}/watch`, { method: 'POST' }),
+  },
+
+  /* ---------------------------------------------------------------- stores -- */
+  stores: {
+    /** Branch serving the given (or the user's default) delivery address. */
+    nearest: (addressId?: string, excludeStoreId?: string) =>
+      request<NearestStoreResult>(
+        `/api/stores/nearest${qs({ address_id: addressId, exclude_store_id: excludeStoreId })}`,
+      ),
   },
 
   /* ------------------------------------------------------------ addresses -- */

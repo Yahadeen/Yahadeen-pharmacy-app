@@ -73,11 +73,16 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const loadProfile = useCallback(async (userId: string) => {
     const { data: row, error } = await supabase
       .from('users')
-      .select('*')
+      .select('*, stores(id, name, code)')
       .eq('id', userId)
-      .maybeSingle<Profile>();
+      .maybeSingle<Profile & { stores?: { name?: string; code?: string } }>();
     if (error) throw error;
-    return row;
+    if (!row) return null;
+    return {
+      ...row,
+      store_name: row.stores?.name || 'Main Branch',
+      store_code: row.stores?.code || 'ABJ-01',
+    };
   }, []);
 
   const registerPushToken = useCallback(async () => {
@@ -131,13 +136,8 @@ export function SessionProvider({ children }: PropsWithChildren) {
       setSession(next);
       setProfile(row);
       setStatus('signed_in');
-
-      // Register push token when user signs in
-      if (next && row) {
-        void registerPushToken();
-      }
     },
-    [loadProfile, registerPushToken],
+    [loadProfile],
   );
 
   /** Demo mode only: pull the fixture staff profile and open the gate. */

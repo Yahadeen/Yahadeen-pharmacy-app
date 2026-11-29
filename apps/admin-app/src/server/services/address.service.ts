@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '../supabase';
 import { AuthContext } from '../auth';
+import { StoreService } from './store.service';
 
 export interface Address {
   id: string;
@@ -13,6 +14,7 @@ export interface Address {
   postal_code?: string;
   country: string;
   is_default: boolean;
+  store_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -103,12 +105,26 @@ export class AddressService {
   }
 
   /**
-   * Create a new address
+   * Create a new address and automatically route/assign nearest store
    */
   static async createAddress(input: CreateAddressInput, auth: AuthContext): Promise<Address> {
-    // Only allow users to create their own addresses
     if (auth.userId !== input.user_id && auth.role !== 'admin' && auth.role !== 'super_admin') {
       throw new Error('Forbidden');
+    }
+
+    let assignedStoreId = null;
+    try {
+      const fullAddress = `${input.address_line1}, ${input.city}, ${input.state}`;
+      const nearestStore = await StoreService.findNearestStore({
+        fullAddress,
+        city: input.city,
+        state: input.state,
+      });
+      if (nearestStore) {
+        assignedStoreId = nearestStore.id;
+      }
+    } catch (err) {
+      console.warn('Failed to assign nearest store to address:', err);
     }
 
     const { data, error } = await supabaseAdmin
@@ -124,6 +140,7 @@ export class AddressService {
         postal_code: input.postal_code,
         country: input.country || 'Nigeria',
         is_default: input.is_default || false,
+        store_id: assignedStoreId,
       })
       .select()
       .single();
@@ -132,20 +149,17 @@ export class AddressService {
       throw new Error(`Failed to create address: ${error.message}`);
     }
 
-    // Notification is created by database trigger
-
     return data;
   }
 
   /**
-   * Update an address
+   * Update an address and re-validate store routing if location fields change
    */
   static async updateAddress(
     id: string,
     input: UpdateAddressInput,
     auth: AuthContext
   ): Promise<Address> {
-    // Check ownership
     const address = await this.getAddressById(id);
     if (!address) {
       throw new Error('Address not found');
@@ -155,9 +169,32 @@ export class AddressService {
       throw new Error('Forbidden');
     }
 
+    let assignedStoreId = address.store_id;
+    if (input.address_line1 || input.city || input.state) {
+      try {
+        const line1 = input.address_line1 || address.address_line1;
+        const city = input.city || address.city;
+        const state = input.state || address.state;
+        const fullAddress = `${line1}, ${city}, ${state}`;
+        const nearestStore = await StoreService.findNearestStore({
+          fullAddress,
+          city,
+          state,
+        });
+        if (nearestStore) {
+          assignedStoreId = nearestStore.id;
+        }
+      } catch (err) {
+        console.warn('Failed to re-assign store on address update:', err);
+      }
+    }
+
     const { data, error } = await supabaseAdmin
       .from('addresses')
-      .update(input)
+      .update({
+        ...input,
+        store_id: assignedStoreId,
+      })
       .eq('id', id)
       .select()
       .single();
@@ -166,8 +203,6 @@ export class AddressService {
       throw new Error(`Failed to update address: ${error.message}`);
     }
 
-    // Notification is created by database trigger
-
     return data;
   }
 
@@ -175,7 +210,6 @@ export class AddressService {
    * Delete an address
    */
   static async deleteAddress(id: string, auth: AuthContext): Promise<void> {
-    // Check ownership
     const address = await this.getAddressById(id);
     if (!address) {
       throw new Error('Address not found');
@@ -199,7 +233,6 @@ export class AddressService {
    * Set address as default
    */
   static async setDefaultAddress(id: string, auth: AuthContext): Promise<Address> {
-    // Check ownership
     const address = await this.getAddressById(id);
     if (!address) {
       throw new Error('Address not found');
@@ -209,13 +242,13 @@ export class AddressService {
       throw new Error('Forbidden');
     }
 
-    // First, unset all default addresses for this user
+    // Unset all default addresses for this user
     await supabaseAdmin
       .from('addresses')
       .update({ is_default: false })
       .eq('user_id', address.user_id);
 
-    // Then set this one as default
+    // Set this one as default
     const { data, error } = await supabaseAdmin
       .from('addresses')
       .update({ is_default: true })
@@ -230,9 +263,6 @@ export class AddressService {
     return data;
   }
 
-  /**
-   * Calculate delivery fee based on distance (simplified)
-   */
   static calculateDeliveryFee(
     address: Address,
     storeLat: number,
@@ -240,8 +270,6 @@ export class AddressService {
     baseFeeKobo: number,
     perKmKobo: number
   ): number {
-    // Since we don't have lat/lng in the current schema, use a simplified approach
-    // You can implement more complex logic later if needed
     return baseFeeKobo;
   }
 }

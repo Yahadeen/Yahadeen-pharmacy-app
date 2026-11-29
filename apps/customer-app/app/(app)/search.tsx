@@ -16,6 +16,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   StyleSheet,
@@ -33,6 +34,7 @@ import {
   TAB_BAR_CLEARANCE,
 } from '@/src/components';
 import { useAsync } from '@/src/hooks/useAsync';
+import { useRoutedStore } from '@/src/hooks/useRoutedStore';
 import { data } from '@/src/lib/data';
 import { useCart } from '@/src/state/CartProvider';
 import { useToast } from '@/src/state/ToastProvider';
@@ -61,6 +63,7 @@ export default function Search() {
   const [category, setCategory] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('relevance');
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [rerouting, setRerouting] = useState(false);
 
   // Typing should not fire a request per keystroke.
   useEffect(() => {
@@ -69,16 +72,33 @@ export default function Search() {
   }, [query]);
 
   const cats = useAsync(() => data.categories(), []);
+  const store = useRoutedStore();
   const results = useAsync(
     () =>
       data.products({
         q: debounced || undefined,
         category: category ?? undefined,
+        store_id: store.data?.storeId ?? undefined,
         in_stock_only: inStockOnly,
         sort,
       }),
-    [debounced, category, sort, inStockOnly],
+    [debounced, category, sort, inStockOnly, store.data?.storeId],
   );
+
+  // Re-run store routing excluding the current branch, then reload results.
+  const tryAnotherStore = async () => {
+    const current = store.data?.storeId;
+    if (!current || rerouting) return;
+    setRerouting(true);
+    try {
+      await data.nearestStore(undefined, current);
+      await Promise.all([store.reload(), results.reload()]);
+    } catch {
+      // Keep the current branch if rerouting fails.
+    } finally {
+      setRerouting(false);
+    }
+  };
 
   const items = results.data?.items ?? [];
   const idle = !debounced && !category && !inStockOnly;
@@ -94,9 +114,10 @@ export default function Search() {
         <ScreenHeader
           title="Search"
           subtitle={
-            results.loading
+            results.loading || store.loading
               ? 'Searching…'
-              : `${results.data?.total ?? 0} ${results.data?.total === 1 ? 'result' : 'results'}`
+              : `${results.data?.total ?? 0} ${results.data?.total === 1 ? 'result' : 'results'}` +
+                (store.data?.storeName ? ` · ${store.data.storeName}` : '')
           }
         />
 
@@ -182,7 +203,7 @@ export default function Search() {
         </View>
       </View>
 
-      {results.loading ? (
+      {results.loading || store.loading ? (
         <View style={styles.list}>
           {[0, 1, 2, 3, 4].map((i) => (
             <Skeleton key={i} height={82} radius={RADIUS.md} style={styles.skel} />
@@ -197,7 +218,42 @@ export default function Search() {
           onAction={results.reload}
         />
       ) : items.length === 0 ? (
-        idle ? (
+        store.data && !store.data.storeId ? (
+          <EmptyState
+            icon="map-pin"
+            title="Where should we deliver?"
+            message="Add a delivery address and we'll show you what's in stock at your nearest branch."
+            actionLabel="Add address"
+            onAction={() => router.push('/(app)/addresses')}
+          />
+        ) : store.data?.storeName && store.data.productCount === 0 ? (
+          <View style={styles.emptyWrap}>
+            <View style={[styles.emptyInventory, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              <View style={[styles.emptyIcon, { backgroundColor: colors.primarySoft }]}>
+                <Feather name="package" size={20} color={colors.primary} />
+              </View>
+              <Text style={[TYPE.label, { color: colors.text, textAlign: 'center' }]}>
+                Nothing in inventory at {store.data.storeName} yet
+              </Text>
+              <Text style={[TYPE.caption, { color: colors.mutedText, textAlign: 'center', lineHeight: 18 }]}>
+                We're still restocking this branch — check back soon, or try
+                another address to see a different store.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={rerouting}
+                onPress={() => void tryAnotherStore()}
+                style={[styles.emptyBtn, { backgroundColor: colors.primary, opacity: rerouting ? 0.7 : 1 }]}
+              >
+                {rerouting ? (
+                  <ActivityIndicator size="small" color={colors.onPrimary} />
+                ) : (
+                  <Text style={[TYPE.label, { color: colors.onPrimary }]}>Try another address</Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        ) : idle ? (
           <View style={styles.suggestBox}>
             <Text style={[TYPE.label, { color: colors.mutedText }]}>Try one of these</Text>
             <View style={styles.suggestWrap}>
@@ -354,6 +410,28 @@ const styles = StyleSheet.create({
   },
 
   suggestBox: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.xl, gap: SPACE.md },
+  emptyWrap: { paddingHorizontal: SPACE.xl, paddingTop: SPACE.lg },
+  emptyInventory: {
+    alignItems: 'center',
+    gap: SPACE.sm,
+    padding: SPACE.xl,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+  },
+  emptyIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACE.xs,
+  },
+  emptyBtn: {
+    marginTop: SPACE.sm,
+    paddingHorizontal: SPACE.xl,
+    paddingVertical: SPACE.sm + 2,
+    borderRadius: RADIUS.pill,
+  },
   suggestWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
   suggestionChip: {
     paddingHorizontal: SPACE.md,

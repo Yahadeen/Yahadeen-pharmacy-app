@@ -17,9 +17,11 @@ export async function GET(request: NextRequest) {
         role,
         is_active,
         created_at,
+        store_id,
         admin_profiles (
           department,
-          permissions
+          permissions,
+          store_id
         )
       `)
       .in('role', ['admin', 'super_admin'])
@@ -29,7 +31,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json(admins || []);
+    // users.store_id is written at invite registration; admin_profiles.store_id
+    // is the fallback for accounts created before that column was populated.
+    const enriched = (admins || []).map((admin: any) => ({
+      ...admin,
+      store_id: admin.store_id ?? admin.admin_profiles?.[0]?.store_id ?? null,
+    }));
+
+    return NextResponse.json(enriched);
   } catch (error: any) {
     console.error('Error fetching admins:', error);
     if (error.message === 'Forbidden') {

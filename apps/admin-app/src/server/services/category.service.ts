@@ -9,6 +9,7 @@ export interface Category {
   image_url?: string;
   is_active: boolean;
   sort_order: number;
+  store_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -19,6 +20,7 @@ export interface CreateCategoryInput {
   parent_id?: string;
   image_url?: string;
   sort_order?: number;
+  store_id?: string;
 }
 
 export interface UpdateCategoryInput {
@@ -28,13 +30,14 @@ export interface UpdateCategoryInput {
   image_url?: string;
   sort_order?: number;
   is_active?: boolean;
+  store_id?: string;
 }
 
 export class CategoryService {
   /**
-   * Get all categories
+   * Get all categories with store scoping
    */
-  static async getCategories(activeOnly = false): Promise<Category[]> {
+  static async getCategories(activeOnly = false, storeId?: string): Promise<Category[]> {
     let query = supabaseAdmin
       .from('categories')
       .select('*')
@@ -42,6 +45,10 @@ export class CategoryService {
 
     if (activeOnly) {
       query = query.eq('is_active', true);
+    }
+
+    if (storeId) {
+      query = query.eq('store_id', storeId);
     }
 
     const { data, error } = await query;
@@ -94,9 +101,11 @@ export class CategoryService {
   }
 
   /**
-   * Create a new category (admin only)
+   * Create a new category with store scoping
    */
   static async createCategory(input: CreateCategoryInput, auth: AuthContext): Promise<Category> {
+    const assignedStoreId = auth.role === 'super_admin' ? (input.store_id || null) : (auth.storeId || null);
+
     const { data, error } = await supabaseAdmin
       .from('categories')
       .insert({
@@ -105,6 +114,7 @@ export class CategoryService {
         parent_id: input.parent_id,
         image_url: input.image_url,
         sort_order: input.sort_order || 0,
+        store_id: assignedStoreId,
       })
       .select()
       .single();
@@ -117,7 +127,7 @@ export class CategoryService {
   }
 
   /**
-   * Update a category (admin only)
+   * Update a category
    */
   static async updateCategory(
     id: string,
@@ -139,7 +149,7 @@ export class CategoryService {
   }
 
   /**
-   * Delete/deactivate a category (admin only)
+   * Delete/deactivate a category
    */
   static async deleteCategory(id: string, auth: AuthContext): Promise<void> {
     const { error } = await supabaseAdmin

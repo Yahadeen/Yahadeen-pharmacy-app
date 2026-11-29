@@ -33,6 +33,7 @@ import {
 } from '@/src/components';
 import { useAsync } from '@/src/hooks/useAsync';
 import { data } from '@/src/lib/data';
+import { formatStoreDistance, isFarStoreDistance } from '@/src/lib/storeInsights';
 import { useCart } from '@/src/state/CartProvider';
 import { useToast } from '@/src/state/ToastProvider';
 import { useTheme } from '@/src/theme';
@@ -50,6 +51,7 @@ export default function ProductDetail() {
   const [watching, setWatching] = useState(false);
 
   const view = useAsync(() => data.product(id), [id]);
+  const storeInfo = useAsync(() => data.nearestStore(), []);
   const product = view.data;
 
   if (view.loading) {
@@ -164,9 +166,20 @@ export default function ProductDetail() {
             <Fact
               icon="truck"
               label="Delivery"
-              value="Same day within Lagos"
+              value="Same-day express delivery"
             />
           </View>
+
+          {isFarStoreDistance(storeInfo.data?.distance_km) && !!storeInfo.data?.store && (
+            <View style={[styles.farNote, { backgroundColor: colors.warningSoft }]}>
+              <Feather name="truck" size={16} color={colors.warning} />
+              <Text style={[TYPE.caption, styles.farNoteText, { color: colors.warning }]}>
+                Fulfilled from {storeInfo.data.store.name},{' '}
+                {formatStoreDistance(storeInfo.data.distance_km!)} from your address. This order
+                may take longer to arrive — or wait for your nearest branch to restock.
+              </Text>
+            </View>
+          )}
 
           {product.requires_prescription && (
             <View style={[styles.rxNote, { backgroundColor: colors.warningSoft }]}>
@@ -321,6 +334,15 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
   },
   rxNoteText: { flex: 1, lineHeight: 17 },
+
+  farNote: {
+    flexDirection: 'row',
+    gap: SPACE.sm,
+    marginTop: SPACE.lg,
+    padding: SPACE.md,
+    borderRadius: RADIUS.md,
+  },
+  farNoteText: { flex: 1, lineHeight: 17 },
 
   section: { marginTop: SPACE.xxl, gap: SPACE.sm },
   description: { lineHeight: 22 },

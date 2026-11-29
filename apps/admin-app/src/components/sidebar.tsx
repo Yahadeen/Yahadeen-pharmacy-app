@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { ConfirmModal } from './confirm-modal';
 import { NAV_ITEMS, NAV_GROUPS } from '@/lib/nav';
+import { clearAuthStorage, ensureFreshAccessToken } from '@/lib/auth-token';
 import { LogOut, Sun, Moon } from 'lucide-react';
 import { useTheme } from './theme-provider';
 
@@ -32,6 +33,7 @@ export function Sidebar({ isMobile, mobileOpen, collapsed, onCloseMobile, logout
   const handleLogoutOpen = isLogoutControlled ? onLogoutOpen : setLogoutOpen;
   const handleLogout = isLogoutControlled ? onLogout : () => {
     setLogoutOpen(false);
+    clearAuthStorage();
     router.push('/login');
   };
 
@@ -39,7 +41,7 @@ export function Sidebar({ isMobile, mobileOpen, collapsed, onCloseMobile, logout
     // Get user role from API
     const fetchUserRole = async () => {
       try {
-        const token = localStorage.getItem('auth_token');
+        const token = await ensureFreshAccessToken();
         if (token) {
           const response = await fetch('/api/me', {
             headers: {

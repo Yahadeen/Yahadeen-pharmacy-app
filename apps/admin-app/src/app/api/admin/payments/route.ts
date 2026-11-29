@@ -5,15 +5,33 @@ import { getAuthContext, requireAdmin } from '@/server/auth';
 export async function GET(request: NextRequest) {
   try {
     const auth = await getAuthContext(request);
-    requireAdmin(auth);
+    const verifiedAuth = requireAdmin(auth);
 
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
+    const storeIdParam = searchParams.get('store_id');
+    const storeIdFilter = verifiedAuth.role === 'super_admin' ? (storeIdParam && storeIdParam !== 'all' ? storeIdParam : undefined) : verifiedAuth.storeId;
+
+    let orderIds: string[] = [];
+    if (storeIdFilter) {
+      const { data: storeOrders } = await supabaseAdmin
+        .from('orders')
+        .select('id')
+        .eq('store_id', storeIdFilter);
+      orderIds = (storeOrders || []).map((o) => o.id);
+      if (orderIds.length === 0) {
+        return NextResponse.json([]);
+      }
+    }
 
     let query = supabaseAdmin
       .from('payments')
-      .select('*')
+      .select('*, orders(store_id, code, stores(name, code))')
       .order('created_at', { ascending: false });
+
+    if (storeIdFilter && orderIds.length > 0) {
+      query = query.in('order_id', orderIds);
+    }
 
     if (status && status !== 'all') {
       query = query.eq('status', status);

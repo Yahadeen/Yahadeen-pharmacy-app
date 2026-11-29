@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     }
     requireSuperAdmin(auth);
 
-    const { email, role, department, permissions, access } = await request.json();
+    const { email, role, department, permissions, access, store_id } = await request.json();
 
     if (!email || !role) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -66,6 +66,18 @@ export async function POST(request: NextRequest) {
 
     if (!['admin', 'attendant', 'super_admin'].includes(role)) {
       return NextResponse.json({ error: 'Invalid role' }, { status: 400 });
+    }
+
+    let assignedStoreId = store_id || null;
+    if (auth.role === 'admin' && !assignedStoreId) {
+      const { data: adminUser } = await supabaseAdmin
+        .from('users')
+        .select('store_id')
+        .eq('id', auth.userId)
+        .single();
+      if (adminUser?.store_id) {
+        assignedStoreId = adminUser.store_id;
+      }
     }
 
     // Generate a random 6-character invite code
@@ -103,6 +115,7 @@ export async function POST(request: NextRequest) {
         role,
         department: department || null,
         access: access || null,
+        store_id: assignedStoreId,
         created_by: auth.userId,
         invited_by: auth.userId,
         expires_at: expiresAt.toISOString(),

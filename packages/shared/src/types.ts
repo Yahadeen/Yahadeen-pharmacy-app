@@ -40,8 +40,34 @@ export interface Address {
   postal_code: string | null;
   country: string;
   is_default: boolean;
+  /** Branch this address was routed to by the nearest-store algorithm. */
+  store_id?: string | null;
+  /** Joined store name, present on API list responses. */
+  store_name?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+/** Public store shape returned to the customer app. */
+export interface Store {
+  id: string;
+  name: string;
+  code: string;
+  address: string;
+  city: string;
+  state: string;
+  phone: string | null;
+  email: string | null;
+  is_active: boolean;
+}
+
+/** Response of `GET /api/stores/nearest`. */
+export interface NearestStoreResult {
+  store: Store | null;
+  /** The address the resolution was based on, when one exists. */
+  address_id: string | null;
+  /** Straight-line km between the address and the resolved store, when known. */
+  distance_km?: number | null;
 }
 
 /** Frozen copy of the address written onto the order at checkout. */
@@ -237,6 +263,8 @@ export interface Paginated<T> {
 export interface ProductQuery {
   q?: string;
   category?: string;
+  /** Scope to a branch's catalog plus global products. */
+  store_id?: string;
   in_stock_only?: boolean;
   sort?: 'relevance' | 'price_asc' | 'price_desc' | 'name';
   page?: number;
@@ -257,6 +285,9 @@ export interface DeliveryQuote {
   /** Set when the fee was waived, e.g. "Free over ₦20,000". */
   free_reason: string | null;
   eta_minutes: number | null;
+  /** Branch the order would be routed to for this address. */
+  store_id?: string | null;
+  store_name?: string | null;
 }
 
 export interface DashboardStats {

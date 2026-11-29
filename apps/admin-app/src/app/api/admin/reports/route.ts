@@ -5,27 +5,29 @@ import { ReportService } from '@/server/services';
 export async function GET(request: NextRequest) {
   try {
     const auth = await getAuthContext(request);
-    requireAdmin(auth);
+    const verifiedAuth = requireAdmin(auth);
 
     const { searchParams } = new URL(request.url);
     const reportType = searchParams.get('type');
     const startDate = searchParams.get('start_date');
     const endDate = searchParams.get('end_date');
+    const storeIdParam = searchParams.get('store_id');
+    const storeIdFilter = verifiedAuth.role === 'super_admin' ? (storeIdParam && storeIdParam !== 'all' ? storeIdParam : undefined) : (verifiedAuth.storeId || undefined);
 
     let data;
 
     switch (reportType) {
       case 'sales':
-        data = await ReportService.getSalesReport(startDate || '', endDate || '');
+        data = await ReportService.getSalesReport(startDate || '', endDate || '', storeIdFilter);
         break;
       case 'best_sellers':
-        data = await ReportService.getBestSellingProducts(startDate || undefined, endDate || undefined);
+        data = await ReportService.getBestSellingProducts(startDate || undefined, endDate || undefined, 10, storeIdFilter);
         break;
       case 'delivery':
-        data = await ReportService.getDeliveryPerformance(startDate || undefined, endDate || undefined);
+        data = await ReportService.getDeliveryPerformance(startDate || undefined, endDate || undefined, storeIdFilter);
         break;
       case 'low_stock':
-        data = await ReportService.getLowStockReport();
+        data = await ReportService.getLowStockReport(storeIdFilter);
         break;
       default:
         return NextResponse.json({ error: 'Invalid report type' }, { status: 400 });

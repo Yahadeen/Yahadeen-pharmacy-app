@@ -3,9 +3,18 @@
 import { useEffect, useState } from 'react';
 import { FormModal } from '@/components/form-modal';
 import { DetailsModal } from '@/components/details-modal';
+import { Truck, Plus, Filter } from 'lucide-react';
+
+interface Store {
+  id: string;
+  name: string;
+  code: string;
+}
 
 export default function DeliveryFeesPage() {
   const [deliveryFees, setDeliveryFees] = useState<any[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -19,6 +28,7 @@ export default function DeliveryFeesPage() {
     city: '',
     state: '',
     is_active: true,
+    store_id: '',
   });
   const [isMobile, setIsMobile] = useState(false);
 
@@ -30,16 +40,34 @@ export default function DeliveryFeesPage() {
   }, []);
 
   useEffect(() => {
-    fetchDeliveryFees();
+    fetchStores();
   }, []);
+
+  useEffect(() => {
+    fetchDeliveryFees();
+  }, [selectedStoreFilter]);
+
+  const fetchStores = async () => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      const response = await fetch('/api/admin/stores', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setStores(Array.isArray(data) ? data : []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch stores:', error);
+    }
+  };
 
   const fetchDeliveryFees = async () => {
     try {
       const token = localStorage.getItem('auth_token');
-      const response = await fetch('/api/admin/delivery-fees', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+      const storeQuery = selectedStoreFilter !== 'all' ? `?store_id=${selectedStoreFilter}` : '';
+      const response = await fetch(`/api/admin/delivery-fees${storeQuery}`, {
+        headers: { Authorization: `Bearer ${token}` },
       });
       
       if (!response.ok) {
@@ -73,6 +101,7 @@ export default function DeliveryFeesPage() {
           base_fee_naira: parseInt(formData.base_fee_naira),
           fee_per_km_naira: parseInt(formData.fee_per_km_naira),
           free_delivery_threshold_naira: parseInt(formData.free_delivery_threshold_naira),
+          store_id: formData.store_id || (selectedStoreFilter !== 'all' ? selectedStoreFilter : null),
         }),
       });
       
@@ -87,6 +116,7 @@ export default function DeliveryFeesPage() {
           city: '',
           state: '',
           is_active: true,
+          store_id: '',
         });
         fetchDeliveryFees();
       } else {
@@ -113,6 +143,7 @@ export default function DeliveryFeesPage() {
           base_fee_naira: parseInt(formData.base_fee_naira),
           fee_per_km_naira: parseInt(formData.fee_per_km_naira),
           free_delivery_threshold_naira: parseInt(formData.free_delivery_threshold_naira),
+          store_id: formData.store_id || null,
         }),
       });
       
@@ -128,6 +159,7 @@ export default function DeliveryFeesPage() {
           city: '',
           state: '',
           is_active: true,
+          store_id: '',
         });
         fetchDeliveryFees();
       } else {
@@ -150,6 +182,7 @@ export default function DeliveryFeesPage() {
       city: fee.city || '',
       state: fee.state || '',
       is_active: fee.is_active,
+      store_id: fee.store_id || '',
     });
     setEditModalOpen(true);
   };
@@ -179,230 +212,115 @@ export default function DeliveryFeesPage() {
   };
 
   if (loading) {
-    return <div style={{ color: 'var(--text-muted)' }}>Loading delivery fees...</div>;
+    return <div style={{ color: 'var(--text-muted)', padding: 24 }}>Loading delivery fees...</div>;
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 1400, margin: '0 auto', width: '100%' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, margin: '0 0 8px', color: 'var(--text)' }}>
-            Delivery Fees
+          <h1 style={{ fontSize: 28, fontWeight: 900, margin: '0 0 6px', color: 'var(--text)' }}>
+            Delivery Pricing & Fees
           </h1>
           <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: 0 }}>
-            Manage delivery pricing rules
+            Configure distance-based dispatch fees and delivery rules per store branch.
           </p>
         </div>
-        <button
-          onClick={() => setCreateModalOpen(true)}
-          style={{
-            padding: '10px 20px',
-            borderRadius: 8,
-            border: 'none',
-            background: 'var(--brand)',
-            color: 'white',
-            fontWeight: 600,
-            cursor: 'pointer',
-            fontSize: 14,
-          }}
-        >
-          Add Fee Rule
-        </button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          {/* Store Branch Filter */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-2)', border: '1px solid var(--border)', padding: '6px 12px', borderRadius: 10 }}>
+            <Filter size={15} style={{ color: 'var(--brand)' }} />
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Store:</span>
+            <select
+              value={selectedStoreFilter}
+              onChange={(e) => setSelectedStoreFilter(e.target.value)}
+              style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 600, cursor: 'pointer', outline: 'none' }}
+            >
+              <option value="all">All Stores (Platform Overall)</option>
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.code})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            onClick={() => {
+              setFormData({ name: '', description: '', base_fee_naira: '', fee_per_km_naira: '', free_delivery_threshold_naira: '', city: '', state: '', is_active: true, store_id: selectedStoreFilter !== 'all' ? selectedStoreFilter : '' });
+              setCreateModalOpen(true);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              borderRadius: 10,
+              border: 'none',
+              background: 'var(--brand)',
+              color: 'white',
+              fontWeight: 700,
+              cursor: 'pointer',
+              fontSize: 14,
+            }}
+          >
+            <Plus size={16} /> Add Fee Rule
+          </button>
+        </div>
       </div>
 
-      {/* Mobile Card View */}
-      {isMobile && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {deliveryFees.map((fee) => (
-            <div
-              key={fee.id}
-              style={{
-                background: 'var(--surface)',
-                border: '1px solid var(--border)',
-                borderRadius: 12,
-                padding: 16,
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
-                    {fee.name}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {fee.city || 'All Locations'}
-                  </div>
-                </div>
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    background: fee.is_active ? 'var(--accent-soft)' : 'rgba(239, 68, 68, 0.1)',
-                    color: fee.is_active ? 'var(--accent)' : '#ef4444',
-                  }}
-                >
-                  {fee.is_active ? 'Active' : 'Inactive'}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>Base Fee</div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
-                    {formatCurrency(fee.base_fee_naira)}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>Per KM</div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
-                    {formatCurrency(fee.fee_per_km_naira)}
-                  </div>
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  onClick={() => openEditModal(fee)}
-                  style={{
-                    flex: 1,
-                    padding: '8px 12px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border)',
-                    background: 'var(--surface-2)',
-                    color: 'var(--text)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={() => toggleStatus(fee.id, fee.is_active)}
-                  style={{
-                    flex: 1,
-                    padding: '8px 12px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border)',
-                    background: 'var(--surface-2)',
-                    color: 'var(--text)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  {fee.is_active ? 'Disable' : 'Enable'}
-                </button>
-              </div>
-            </div>
-          ))}
+      {deliveryFees.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--surface)', borderRadius: 20, border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+          <Truck size={48} style={{ marginBottom: 12, opacity: 0.5 }} />
+          <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>No delivery fee rules found</div>
+          <div style={{ fontSize: 14, marginTop: 4 }}>No delivery pricing rules have been configured for this branch yet.</div>
         </div>
-      )}
-
-      {/* Desktop Table View */}
-      {!isMobile && (
-        <div
-          style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: 16,
-            overflow: 'hidden',
-          }}
-        >
+      ) : (
+        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, overflow: 'hidden', boxShadow: 'var(--shadow)' }}>
           <div className="table-scroll">
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
               <thead>
-                <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Name
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Location
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Base Fee
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Per KM
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Free Threshold
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Status
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'right', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Actions
-                  </th>
+                <tr style={{ borderBottom: '1px solid var(--border)', fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Rule Name</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Store Branch</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Location</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Base Fee</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Per KM</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Free Threshold</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Status</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700, textAlign: 'right' }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {deliveryFees.map((fee) => (
-                  <tr key={fee.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text)', fontWeight: 600 }}>
-                      {fee.name}
-                    </td>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text-muted)' }}>
-                      {fee.city ? `${fee.city}, ${fee.state}` : 'All Locations'}
-                    </td>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text)' }}>
-                      {formatCurrency(fee.base_fee_naira)}
-                    </td>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text)' }}>
-                      {formatCurrency(fee.fee_per_km_naira)}
-                    </td>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text)' }}>
-                      {formatCurrency(fee.free_delivery_threshold_naira)}
-                    </td>
-                    <td style={{ padding: '14px 16px' }}>
-                      <span
-                        style={{
-                          padding: '4px 10px',
-                          borderRadius: 999,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          background: fee.is_active ? 'var(--accent-soft)' : 'rgba(239, 68, 68, 0.1)',
-                          color: fee.is_active ? 'var(--accent)' : '#ef4444',
-                        }}
-                      >
-                        {fee.is_active ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '14px 16px', textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                        <button
-                          onClick={() => openEditModal(fee)}
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: 6,
-                            border: '1px solid var(--border)',
-                            background: 'var(--surface-2)',
-                            color: 'var(--text)',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => toggleStatus(fee.id, fee.is_active)}
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: 6,
-                            border: '1px solid var(--border)',
-                            background: 'var(--surface-2)',
-                            color: 'var(--text)',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {fee.is_active ? 'Disable' : 'Enable'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {deliveryFees.map((fee) => {
+                  const storeInfo = fee.stores;
+                  return (
+                    <tr key={fee.id} style={{ borderBottom: '1px solid var(--border)', fontSize: 14 }}>
+                      <td style={{ padding: '14px 16px', fontWeight: 700, color: 'var(--text)' }}>{fee.name}</td>
+                      <td style={{ padding: '14px 16px', fontWeight: 700, color: 'var(--brand)' }}>
+                        {storeInfo ? `${storeInfo.name} (${storeInfo.code})` : 'Global Rule'}
+                      </td>
+                      <td style={{ padding: '14px 16px', color: 'var(--text-muted)' }}>{fee.city ? `${fee.city}, ${fee.state}` : 'All Locations'}</td>
+                      <td style={{ padding: '14px 16px', fontWeight: 700, color: 'var(--text)' }}>{formatCurrency(fee.base_fee_naira)}</td>
+                      <td style={{ padding: '14px 16px', color: 'var(--text-muted)' }}>{formatCurrency(fee.fee_per_km_naira)}</td>
+                      <td style={{ padding: '14px 16px', fontWeight: 800, color: 'var(--text)' }}>{formatCurrency(fee.free_delivery_threshold_naira)}</td>
+                      <td style={{ padding: '14px 16px' }}>
+                        <span style={{ padding: '4px 10px', borderRadius: 20, fontSize: 12, fontWeight: 700, background: fee.is_active ? 'var(--accent-soft)' : 'rgba(239, 68, 68, 0.1)', color: fee.is_active ? 'var(--accent)' : '#ef4444' }}>
+                          {fee.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td style={{ padding: '14px 16px', textAlign: 'right' }}>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                          <button onClick={() => openEditModal(fee)} style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface-2)', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>Edit</button>
+                          <button onClick={() => toggleStatus(fee.id, fee.is_active)} style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: fee.is_active ? 'rgba(239,68,68,0.1)' : 'var(--brand-soft)', color: fee.is_active ? '#ef4444' : 'var(--brand)', cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>
+                            {fee.is_active ? 'Disable' : 'Enable'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -410,420 +328,59 @@ export default function DeliveryFeesPage() {
       )}
 
       {/* Create Fee Modal */}
-      <FormModal
-        isOpen={createModalOpen}
-        onClose={() => {
-          setCreateModalOpen(false);
-          setFormData({
-            name: '',
-            description: '',
-            base_fee_naira: '',
-            fee_per_km_naira: '',
-            free_delivery_threshold_naira: '',
-            city: '',
-            state: '',
-            is_active: true,
-          });
-        }}
-        title="Add Delivery Fee Rule"
-        size="md"
-      >
+      <FormModal isOpen={createModalOpen} onClose={() => setCreateModalOpen(false)} title="Add Delivery Fee Rule" size="md">
         <form onSubmit={handleCreateFee} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Name *
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Description
-            </label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-                minHeight: 80,
-              }}
-            />
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-                Base Fee (₦) *
-              </label>
-              <input
-                type="number"
-                required
-                min="0"
-                max="1000"
-                value={formData.base_fee_naira}
-                onChange={(e) => setFormData({ ...formData, base_fee_naira: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 14,
-                  outline: 'none',
-                }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-                Fee Per KM (₦) *
-              </label>
-              <input
-                type="number"
-                required
-                min="0"
-                value={formData.fee_per_km_naira}
-                onChange={(e) => setFormData({ ...formData, fee_per_km_naira: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 14,
-                  outline: 'none',
-                }}
-              />
-            </div>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Free Delivery Threshold (₦) *
-            </label>
-            <input
-              type="number"
-              required
-              min="0"
-              value={formData.free_delivery_threshold_naira}
-              onChange={(e) => setFormData({ ...formData, free_delivery_threshold_naira: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
-            />
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-                City
-              </label>
-              <input
-                type="text"
-                value={formData.city}
-                onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                placeholder="Leave empty for all locations"
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 14,
-                  outline: 'none',
-                }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-                State
-              </label>
-              <input
-                type="text"
-                value={formData.state}
-                onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 14,
-                  outline: 'none',
-                }}
-              />
-            </div>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 8 }}>
-            <button
-              type="button"
-              onClick={() => setCreateModalOpen(false)}
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontWeight: 600,
-                cursor: 'pointer',
-                fontSize: 14,
-              }}
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Store Branch</label>
+            <select
+              value={formData.store_id}
+              onChange={(e) => setFormData({ ...formData, store_id: e.target.value })}
+              style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }}
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: 'none',
-                background: 'var(--brand)',
-                color: 'white',
-                fontWeight: 600,
-                cursor: 'pointer',
-                fontSize: 14,
-              }}
-            >
-              Create
-            </button>
+              <option value="">-- Global Rule (All Stores) --</option>
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
+              ))}
+            </select>
+          </div>
+          <div><label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Name *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} placeholder="Standard Dispatch" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} /></div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div><label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Base Fee (₦) *</label><input type="number" required min="0" value={formData.base_fee_naira} onChange={(e) => setFormData({ ...formData, base_fee_naira: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} /></div>
+            <div><label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Fee Per KM (₦) *</label><input type="number" required min="0" value={formData.fee_per_km_naira} onChange={(e) => setFormData({ ...formData, fee_per_km_naira: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} /></div>
+          </div>
+          <div><label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Free Delivery Threshold (₦) *</label><input type="number" required min="0" value={formData.free_delivery_threshold_naira} onChange={(e) => setFormData({ ...formData, free_delivery_threshold_naira: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} /></div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 12 }}>
+            <button type="button" onClick={() => setCreateModalOpen(false)} style={{ padding: '10px 20px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" style={{ padding: '10px 24px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: 'white', fontWeight: 700, cursor: 'pointer' }}>Create Rule</button>
           </div>
         </form>
       </FormModal>
 
       {/* Edit Fee Modal */}
-      <FormModal
-        isOpen={editModalOpen}
-        onClose={() => {
-          setEditModalOpen(false);
-          setSelectedFee(null);
-          setFormData({
-            name: '',
-            description: '',
-            base_fee_naira: '',
-            fee_per_km_naira: '',
-            free_delivery_threshold_naira: '',
-            city: '',
-            state: '',
-            is_active: true,
-          });
-        }}
-        title="Edit Delivery Fee Rule"
-        size="md"
-      >
+      <FormModal isOpen={editModalOpen} onClose={() => setEditModalOpen(false)} title="Edit Delivery Fee Rule" size="md">
         <form onSubmit={handleUpdateFee} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Name *
-            </label>
-            <input
-              type="text"
-              required
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Description
-            </label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-                minHeight: 80,
-              }}
-            />
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-                Base Fee (₦) *
-              </label>
-              <input
-                type="number"
-                required
-                min="0"
-                max="1000"
-                value={formData.base_fee_naira}
-                onChange={(e) => setFormData({ ...formData, base_fee_naira: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 14,
-                  outline: 'none',
-                }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-                Fee Per KM (₦) *
-              </label>
-              <input
-                type="number"
-                required
-                min="0"
-                value={formData.fee_per_km_naira}
-                onChange={(e) => setFormData({ ...formData, fee_per_km_naira: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 14,
-                  outline: 'none',
-                }}
-              />
-            </div>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Free Delivery Threshold (₦) *
-            </label>
-            <input
-              type="number"
-              required
-              min="0"
-              value={formData.free_delivery_threshold_naira}
-              onChange={(e) => setFormData({ ...formData, free_delivery_threshold_naira: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
-            />
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-                City
-              </label>
-              <input
-                type="text"
-                value={formData.city}
-                onChange={(e) => setFormData({ ...formData, city: e.target.value })}
-                placeholder="Leave empty for all locations"
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 14,
-                  outline: 'none',
-                }}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-                State
-              </label>
-              <input
-                type="text"
-                value={formData.state}
-                onChange={(e) => setFormData({ ...formData, state: e.target.value })}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 14,
-                  outline: 'none',
-                }}
-              />
-            </div>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 8 }}>
-            <button
-              type="button"
-              onClick={() => setEditModalOpen(false)}
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontWeight: 600,
-                cursor: 'pointer',
-                fontSize: 14,
-              }}
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Store Branch</label>
+            <select
+              value={formData.store_id}
+              onChange={(e) => setFormData({ ...formData, store_id: e.target.value })}
+              style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }}
             >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: 'none',
-                background: 'var(--brand)',
-                color: 'white',
-                fontWeight: 600,
-                cursor: 'pointer',
-                fontSize: 14,
-              }}
-            >
-              Update
-            </button>
+              <option value="">-- Global Rule (All Stores) --</option>
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
+              ))}
+            </select>
+          </div>
+          <div><label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Name *</label><input type="text" required value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} /></div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div><label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Base Fee (₦) *</label><input type="number" required min="0" value={formData.base_fee_naira} onChange={(e) => setFormData({ ...formData, base_fee_naira: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} /></div>
+            <div><label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Fee Per KM (₦) *</label><input type="number" required min="0" value={formData.fee_per_km_naira} onChange={(e) => setFormData({ ...formData, fee_per_km_naira: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} /></div>
+          </div>
+          <div><label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Free Delivery Threshold (₦) *</label><input type="number" required min="0" value={formData.free_delivery_threshold_naira} onChange={(e) => setFormData({ ...formData, free_delivery_threshold_naira: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} /></div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 12 }}>
+            <button type="button" onClick={() => setEditModalOpen(false)} style={{ padding: '10px 20px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, cursor: 'pointer' }}>Cancel</button>
+            <button type="submit" style={{ padding: '10px 24px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: 'white', fontWeight: 700, cursor: 'pointer' }}>Update Rule</button>
           </div>
         </form>
       </FormModal>

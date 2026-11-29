@@ -75,6 +75,12 @@ export default function LoginPage() {
 
       // Store token in localStorage
       localStorage.setItem('auth_token', data.session.access_token);
+      if (data.session.refresh_token) {
+        localStorage.setItem('refresh_token', data.session.refresh_token);
+      }
+      if (data.session.expires_at) {
+        localStorage.setItem('token_expires_at', String(data.session.expires_at));
+      }
       localStorage.setItem('user_id', data.user.id);
 
       // Fetch user role

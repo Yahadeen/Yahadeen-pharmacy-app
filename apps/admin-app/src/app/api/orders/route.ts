@@ -14,12 +14,18 @@ export async function GET(request: NextRequest) {
 
     if (auth.role === 'customer') {
       filters.customer_id = auth.userId;
+    } else if (auth.role === 'attendant' || auth.role === 'admin') {
+      if (auth.storeId) {
+        filters.store_id = auth.storeId;
+      }
     }
-    // Attendants and admins can see all orders for the queue
-    // Admins might want to filter by status from the dashboard
 
     if (searchParams.get('status')) {
       filters.status = searchParams.get('status');
+    }
+
+    if (searchParams.get('store_id') && auth.role === 'super_admin') {
+      filters.store_id = searchParams.get('store_id');
     }
 
     if (searchParams.get('limit')) {

@@ -10,17 +10,51 @@ export async function PUT(
     const auth = await getAuthContext(request);
     requireSuperAdmin(auth);
 
-    const { is_active } = await request.json();
+    const { is_active, full_name, phone, department, store_id } = await request.json();
     const { id: adminId } = await params;
 
-    const { error } = await supabaseAdmin
-      .from('users')
-      .update({ is_active })
-      .eq('id', adminId)
-      .in('role', ['admin', 'super_admin']);
+    const userUpdates: Record<string, unknown> = {};
+    if (typeof is_active === 'boolean') userUpdates.is_active = is_active;
+    if (typeof full_name === 'string' && full_name.trim()) {
+      userUpdates.full_name = full_name.trim();
+    }
+    if (phone !== undefined) userUpdates.phone = phone?.trim() || null;
+    if (store_id !== undefined) userUpdates.store_id = store_id || null;
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (Object.keys(userUpdates).length > 0) {
+      const { error } = await supabaseAdmin
+        .from('users')
+        .update(userUpdates)
+        .eq('id', adminId)
+        .in('role', ['admin', 'super_admin']);
+
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+    }
+
+    // Keep admin_profiles in sync so department/branch scoping stays correct.
+    if (department !== undefined || store_id !== undefined) {
+      const profileUpdates: Record<string, unknown> = {};
+      if (department !== undefined) profileUpdates.department = department || 'General';
+      if (store_id !== undefined) profileUpdates.store_id = store_id || null;
+
+      const { data: existingProfile } = await supabaseAdmin
+        .from('admin_profiles')
+        .select('user_id')
+        .eq('user_id', adminId)
+        .maybeSingle();
+
+      if (existingProfile) {
+        await supabaseAdmin
+          .from('admin_profiles')
+          .update(profileUpdates)
+          .eq('user_id', adminId);
+      } else {
+        await supabaseAdmin
+          .from('admin_profiles')
+          .insert({ user_id: adminId, permissions: {}, ...profileUpdates });
+      }
     }
 
     return NextResponse.json({ success: true });

@@ -10,8 +10,11 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) : undefined;
     const offset = searchParams.get('offset') ? parseInt(searchParams.get('offset')!) : undefined;
+    const storeIdParam = searchParams.get('store_id');
 
-    const attendants = await UserService.getAttendants({ limit, offset });
+    const storeIdFilter = auth?.role === 'super_admin' ? (storeIdParam || undefined) : (auth?.storeId || undefined);
+
+    const attendants = await UserService.getAttendants({ limit, offset, store_id: storeIdFilter });
 
     return NextResponse.json(attendants);
   } catch (error: any) {

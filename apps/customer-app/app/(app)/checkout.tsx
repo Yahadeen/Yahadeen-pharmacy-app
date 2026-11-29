@@ -26,6 +26,7 @@ import {
 } from '@/src/components';
 import { useAsync } from '@/src/hooks/useAsync';
 import { data } from '@/src/lib/data';
+import { formatStoreDistance, isFarStoreDistance } from '@/src/lib/storeInsights';
 import { uploadPrescription } from '@/src/lib/uploads';
 import { useCart } from '@/src/state/CartProvider';
 import { useToast } from '@/src/state/ToastProvider';
@@ -45,6 +46,11 @@ export default function Checkout() {
   const [placing, setPlacing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showRxModal, setShowRxModal] = useState(false);
+  const [routingModalOpen, setRoutingModalOpen] = useState(false);
+  const [routingStoreName, setRoutingStoreName] = useState<string | null>(null);
+  const [routedOrderId, setRoutedOrderId] = useState<string | null>(null);
+  const [showAddressChangeAlert, setShowAddressChangeAlert] = useState(false);
+  const [pendingAddressId, setPendingAddressId] = useState<string | null>(null);
 
   const addresses = useAsync(() => data.addresses(), []);
 
@@ -136,6 +142,8 @@ export default function Checkout() {
     }
 
     setPlacing(true);
+    setRoutingModalOpen(true);
+    setRoutingStoreName(null);
     try {
       const { order } = await data.createOrder({
         address_id: addressId,
@@ -145,15 +153,19 @@ export default function Checkout() {
       });
       
       cart.clear();
-      
+      setRoutedOrderId(order.id);
+
+      const matchedStore = (order as any).store?.name || 'Yahadeen Pharmacy & Stores';
+      setRoutingStoreName(matchedStore);
+
       if (order.status === 'pending_payment' || order.status === 'payment_failed') {
-        // Navigate to payment confirmation screen with order ID
-        router.push(`/(app)/payment-confirm/${order.id}`);
-      } else {
-        // No payment needed, go directly to order
-        router.replace(`/(app)/order/${order.id}`);
+        setTimeout(() => {
+          setRoutingModalOpen(false);
+          router.push(`/(app)/payment-confirm/${order.id}`);
+        }, 1800);
       }
     } catch (err) {
+      setRoutingModalOpen(false);
       toast.error(err instanceof Error ? err.message : 'We could not place that order.');
     } finally {
       setPlacing(false);
@@ -209,7 +221,14 @@ export default function Checkout() {
                       key={a.id}
                       accessibilityRole="radio"
                       accessibilityState={{ selected: active }}
-                      onPress={() => setAddressId(a.id)}
+                      onPress={() => {
+                        if (!active && cart.count > 0) {
+                          setPendingAddressId(a.id);
+                          setShowAddressChangeAlert(true);
+                          return;
+                        }
+                        setAddressId(a.id);
+                      }}
                       style={[
                         styles.address,
                         {
@@ -243,6 +262,11 @@ export default function Checkout() {
                         <Text style={[TYPE.caption, { color: colors.faintText }]}>
                           {a.phone}
                         </Text>
+                        {a.store_name ? (
+                          <Text style={[TYPE.caption, { color: colors.primary, marginTop: 2 }]}>
+                            Fulfilled by {a.store_name}
+                          </Text>
+                        ) : null}
                       </View>
                     </Pressable>
                   );
@@ -328,6 +352,13 @@ export default function Checkout() {
                 />
               ))}
               <Divider />
+              {!!quote.data?.store_name && (
+                <DetailRow
+                  label="Fulfilling branch"
+                  value={quote.data.store_name}
+                  valueColor={colors.primary}
+                />
+              )}
               <DetailRow label="Subtotal" value={formatNaira(cart.subtotalKobo)} />
               <DetailRow
                 label={
@@ -353,6 +384,16 @@ export default function Checkout() {
                 </Text>
               )}
             </View>
+            {isFarStoreDistance(quote.data?.distance_km) && (
+              <View style={[styles.farNote, { backgroundColor: colors.warningSoft }]}>
+                <Feather name="truck" size={16} color={colors.warning} />
+                <Text style={[TYPE.caption, styles.flex, { color: colors.warning, lineHeight: 17 }]}>
+                  {quote.data?.store_name ?? 'This branch'} is{' '}
+                  {formatStoreDistance(quote.data!.distance_km)} from your address — delivery may
+                  take longer than usual. You can also wait for your nearest branch to restock.
+                </Text>
+              </View>
+            )}
           </Section>
         </Entrance>
       </ScrollView>
@@ -389,6 +430,53 @@ export default function Checkout() {
           },
         ]}
         onCancel={() => setShowRxModal(false)}
+      />
+
+      {/* Branch Proximity Routing Modal */}
+      <ActionModal
+        visible={routingModalOpen}
+        title={routingStoreName ? "Order Routed to Store Branch" : "Routing Order to Nearest Branch..."}
+        message={
+          routingStoreName
+            ? `Your order has been sent to ${routingStoreName}. A pharmacy attendant is reviewing your order now!`
+            : "Matching your delivery address with the closest Yahadeen Pharmacy branch for fast doorstep fulfillment..."
+        }
+        actions={
+          routingStoreName
+            ? [
+                {
+                  label: 'Proceed to Payment & Status',
+                  icon: 'check-circle',
+                  onPress: () => {
+                    setRoutingModalOpen(false);
+                    if (routedOrderId) {
+                      router.push(`/(app)/payment-confirm/${routedOrderId}`);
+                    }
+                  },
+                },
+              ]
+            : []
+        }
+        onCancel={() => setRoutingModalOpen(false)}
+      />
+
+      {/* Address Change Prevention Modal */}
+      <ActionModal
+        visible={showAddressChangeAlert}
+        title="Clear Cart to Change Address"
+        message="You have items in your cart tied to your current store branch. Please clear your cart first before changing your delivery address to map a new store branch."
+        actions={[
+          {
+            label: 'Clear Cart & Change Address',
+            icon: 'trash-2',
+            onPress: () => {
+              cart.clear();
+              if (pendingAddressId) setAddressId(pendingAddressId);
+              setShowAddressChangeAlert(false);
+            },
+          },
+        ]}
+        onCancel={() => setShowAddressChangeAlert(false)}
       />
     </SafeAreaView>
   );
@@ -519,6 +607,14 @@ const styles = StyleSheet.create({
 
   summary: { padding: SPACE.lg, borderRadius: RADIUS.lg, borderWidth: 1 },
   eta: { marginTop: SPACE.md, lineHeight: 17 },
+  farNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: SPACE.sm,
+    marginTop: SPACE.md,
+    padding: SPACE.md,
+    borderRadius: RADIUS.md,
+  },
 
   totalRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   total: { fontSize: 20, fontWeight: '900', letterSpacing: -0.4 },

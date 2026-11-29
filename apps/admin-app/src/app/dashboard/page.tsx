@@ -13,18 +13,17 @@ import {
   Package,
   Boxes,
   BarChart3,
-  ArrowRight,
   ChevronRight,
   CheckCircle2,
   Truck,
   XCircle,
-  ShieldCheck,
-  Headphones,
   Bell,
   TrendingUp,
   RefreshCw,
-  Search,
+  Building2,
+  Filter,
 } from 'lucide-react';
+import { ensureFreshAccessToken } from '@/lib/auth-token';
 
 interface OrderItem {
   id: string;
@@ -51,6 +50,15 @@ interface ProductItem {
   category_name?: string;
 }
 
+interface StoreItem {
+  id: string;
+  name: string;
+  code: string;
+  city: string;
+  is_active: boolean;
+  remittance_percentage: number;
+}
+
 export default function DashboardOverview() {
   const router = useRouter();
   const [stats, setStats] = useState({
@@ -61,14 +69,18 @@ export default function DashboardOverview() {
     active_customers: 0,
     active_attendants: 0,
   });
+  const [stores, setStores] = useState<StoreItem[]>([]);
+  const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all');
   const [recentOrders, setRecentOrders] = useState<OrderItem[]>([]);
   const [recentNotifications, setRecentNotifications] = useState<NotificationItem[]>([]);
   const [lowStockProducts, setLowStockProducts] = useState<ProductItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [userRole, setUserRole] = useState<string>('admin');
+  const [userStoreId, setUserStoreId] = useState<string | null>(null);
 
   const fetchDashboardData = async () => {
-    const token = localStorage.getItem('auth_token');
+    const token = await ensureFreshAccessToken();
     if (!token) {
       router.push('/login');
       return;
@@ -77,12 +89,27 @@ export default function DashboardOverview() {
     try {
       const headers = { Authorization: `Bearer ${token}` };
 
-      const [statsRes, ordersRes, notifsRes, productsRes] = await Promise.allSettled([
-        fetch('/api/admin/stats', { headers }),
-        fetch('/api/orders?limit=6', { headers }),
-        fetch('/api/notifications?limit=5', { headers }),
-        fetch('/api/products?limit=50', { headers }),
+      const storeQuery = selectedStoreFilter !== 'all' ? `&store_id=${selectedStoreFilter}` : '';
+
+      const [statsRes, ordersRes, notifsRes, lowStockRes, storesRes, meRes] = await Promise.allSettled([
+        fetch(`/api/admin/stats?${storeQuery}`, { headers }),
+        fetch(`/api/orders?limit=6${storeQuery}`, { headers }),
+        fetch(`/api/notifications?limit=5${storeQuery}`, { headers }),
+        fetch(`/api/admin/reports?type=low_stock${storeQuery}`, { headers }),
+        fetch('/api/admin/stores', { headers }),
+        fetch('/api/me', { headers }),
       ]);
+
+      if (meRes.status === 'fulfilled' && meRes.value.ok) {
+        const meData = await meRes.value.json();
+        setUserRole(meData.role || 'admin');
+        setUserStoreId(meData.store_id || null);
+      }
+
+      if (storesRes.status === 'fulfilled' && storesRes.value.ok) {
+        const storesData = await storesRes.value.json();
+        setStores(Array.isArray(storesData) ? storesData : []);
+      }
 
       if (statsRes.status === 'fulfilled' && statsRes.value.ok) {
         const statsData = await statsRes.value.json();
@@ -102,11 +129,15 @@ export default function DashboardOverview() {
         setRecentNotifications(Array.isArray(notifsData) ? notifsData : notifsData.items || []);
       }
 
-      if (productsRes.status === 'fulfilled' && productsRes.value.ok) {
-        const productsData = await productsRes.value.json();
-        const items = Array.isArray(productsData) ? productsData : productsData.items || [];
-        // Filter low stock (< 10 items)
-        const low = items.filter((p: ProductItem) => p.stock_quantity < 10).slice(0, 5);
+      if (lowStockRes.status === 'fulfilled' && lowStockRes.value.ok) {
+        const lowStockData = await lowStockRes.value.json();
+        const items = Array.isArray(lowStockData) ? lowStockData : [];
+        const low = items.slice(0, 5).map((item: { product_id: string; product_name: string; current_quantity: number }) => ({
+          id: item.product_id,
+          name: item.product_name,
+          stock_quantity: item.current_quantity,
+          price_kobo: 0,
+        }));
         setLowStockProducts(low);
       }
     } catch (error) {
@@ -119,7 +150,7 @@ export default function DashboardOverview() {
 
   useEffect(() => {
     fetchDashboardData();
-  }, [router]);
+  }, [selectedStoreFilter, router]);
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -162,6 +193,8 @@ export default function DashboardOverview() {
         return { label: 'Pending Payment', bg: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', icon: Clock };
     }
   };
+
+  const assignedStore = userStoreId ? stores.find((s) => s.id === userStoreId) || null : null;
 
   if (loading) {
     return (
@@ -209,13 +242,55 @@ export default function DashboardOverview() {
               <span style={{ width: 6, height: 6, borderRadius: '50%', background: 'var(--accent)' }} />
               Live Sync
             </span>
+            {userRole !== 'super_admin' && assignedStore && (
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '4px 10px',
+                  borderRadius: 20,
+                  background: 'var(--brand-soft)',
+                  color: 'var(--brand)',
+                  fontSize: 12,
+                  fontWeight: 700,
+                }}
+              >
+                <Building2 size={13} />
+                {assignedStore.name}
+              </span>
+            )}
           </div>
           <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: 0 }}>
-            Welcome back! Real-time pharmacy sales, orders queue, and inventory performance.
+            {userRole === 'super_admin'
+              ? 'Multi-branch platform control tower & store metrics.'
+              : assignedStore
+                ? `${assignedStore.name} branch operations & order queue.`
+                : 'Personalized store branch operations & order queue.'}
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          {/* Store Branch Filter Dropdown */}
+          {userRole === 'super_admin' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface)', border: '1px solid var(--border)', padding: '8px 14px', borderRadius: 12 }}>
+              <Filter size={15} style={{ color: 'var(--brand)' }} />
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Store:</span>
+              <select
+                value={selectedStoreFilter}
+                onChange={(e) => setSelectedStoreFilter(e.target.value)}
+                style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 700, cursor: 'pointer', outline: 'none' }}
+              >
+                <option value="all">All Stores (Platform Overall)</option>
+                {stores.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.code})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <button
             onClick={handleRefresh}
             disabled={refreshing}
@@ -232,7 +307,6 @@ export default function DashboardOverview() {
               fontSize: 13,
               cursor: 'pointer',
               boxShadow: '0 2px 4px rgba(0,0,0,0.02)',
-              transition: 'all 0.2s ease',
             }}
           >
             <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
@@ -260,8 +334,6 @@ export default function DashboardOverview() {
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            position: 'relative',
-            overflow: 'hidden',
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.03)',
           }}
         >
@@ -278,7 +350,7 @@ export default function DashboardOverview() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-dim)' }}>
             <TrendingUp size={14} style={{ color: 'var(--accent)' }} />
-            <span>All time verified earnings</span>
+            <span>Verified earnings</span>
           </div>
         </div>
 
@@ -306,10 +378,10 @@ export default function DashboardOverview() {
           <div style={{ fontSize: 30, fontWeight: 800, color: 'var(--text)', lineHeight: 1.1, marginBottom: 8 }}>
             {stats.total_orders}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>All customer purchases</div>
+          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Completed & active orders</div>
         </div>
 
-        {/* Pending Orders */}
+        {/* Pending Queue */}
         <div
           style={{
             background: 'var(--surface)',
@@ -333,7 +405,7 @@ export default function DashboardOverview() {
           <div style={{ fontSize: 30, fontWeight: 800, color: '#f59e0b', lineHeight: 1.1, marginBottom: 8 }}>
             {stats.pending_orders}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Requires staff attention</div>
+          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Requires staff fulfillment</div>
         </div>
 
         {/* Low Stock Items */}
@@ -378,7 +450,7 @@ export default function DashboardOverview() {
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
             <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.6 }}>
-              Registered Customers
+              Customers
             </span>
             <div style={{ width: 40, height: 40, borderRadius: 10, background: 'var(--brand-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--brand)' }}>
               <Users size={20} />
@@ -387,10 +459,10 @@ export default function DashboardOverview() {
           <div style={{ fontSize: 30, fontWeight: 800, color: 'var(--text)', lineHeight: 1.1, marginBottom: 8 }}>
             {stats.active_customers}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Active customer accounts</div>
+          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Registered mobile users</div>
         </div>
 
-        {/* Active Attendants */}
+        {/* Staff Members */}
         <div
           style={{
             background: 'var(--surface)',
@@ -414,9 +486,37 @@ export default function DashboardOverview() {
           <div style={{ fontSize: 30, fontWeight: 800, color: 'var(--text)', lineHeight: 1.1, marginBottom: 8 }}>
             {stats.active_attendants}
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Active counter attendants</div>
+          <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>Active counter staff</div>
         </div>
       </div>
+
+      {/* Super Admin Store Branches Grid Showcase */}
+      {userRole === 'super_admin' && stores.length > 0 && selectedStoreFilter === 'all' && (
+        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 20, padding: 24, boxShadow: '0 4px 16px rgba(0,0,0,0.02)' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+            <div>
+              <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--text)', margin: 0 }}>Partnered Stores Overview</h2>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '2px 0 0' }}>Live performance across physical pharmacy branches</p>
+            </div>
+            <button onClick={() => router.push('/dashboard/stores')} style={{ background: 'none', border: 'none', color: 'var(--brand)', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+              Manage Stores →
+            </button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 16 }}>
+            {stores.map((s) => (
+              <div key={s.id} onClick={() => setSelectedStoreFilter(s.id)} style={{ padding: 18, borderRadius: 16, border: '1px solid var(--border)', background: 'var(--surface-2)', cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--brand)', background: 'var(--brand-soft)', padding: '3px 8px', borderRadius: 8 }}>{s.code}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: s.is_active ? 'var(--accent)' : '#ef4444' }}>{s.is_active ? 'Active' : 'Inactive'}</span>
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 800, color: 'var(--text)' }}>{s.name}</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{s.city} · Remittance: {s.remittance_percentage}%</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Quick Actions Hub */}
       <div
@@ -457,7 +557,6 @@ export default function DashboardOverview() {
               display: 'flex',
               alignItems: 'center',
               gap: 14,
-              transition: 'transform 0.15s ease, border-color 0.15s ease',
             }}
           >
             <div style={{ width: 42, height: 42, borderRadius: 10, background: 'var(--brand-soft)', color: 'var(--brand)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -480,7 +579,6 @@ export default function DashboardOverview() {
               display: 'flex',
               alignItems: 'center',
               gap: 14,
-              transition: 'transform 0.15s ease, border-color 0.15s ease',
             }}
           >
             <div style={{ width: 42, height: 42, borderRadius: 10, background: 'var(--accent-soft)', color: 'var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -503,7 +601,6 @@ export default function DashboardOverview() {
               display: 'flex',
               alignItems: 'center',
               gap: 14,
-              transition: 'transform 0.15s ease, border-color 0.15s ease',
             }}
           >
             <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(245, 158, 11, 0.15)', color: '#f59e0b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -526,7 +623,6 @@ export default function DashboardOverview() {
               display: 'flex',
               alignItems: 'center',
               gap: 14,
-              transition: 'transform 0.15s ease, border-color 0.15s ease',
             }}
           >
             <div style={{ width: 42, height: 42, borderRadius: 10, background: 'rgba(168, 85, 247, 0.15)', color: '#a855f7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

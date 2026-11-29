@@ -5,6 +5,7 @@ export interface AuthContext {
   userId: string;
   role: 'customer' | 'attendant' | 'admin' | 'super_admin';
   email?: string;
+  storeId?: string | null;
 }
 
 export async function getAuthContext(request: NextRequest): Promise<AuthContext | null> {
@@ -21,10 +22,24 @@ export async function getAuthContext(request: NextRequest): Promise<AuthContext 
     return null;
   }
 
+  let storeId = null;
+  try {
+    const { supabaseAdmin } = await import('./supabase');
+    const { data: userProfile } = await supabaseAdmin
+      .from('users')
+      .select('store_id')
+      .eq('id', result.userId)
+      .single();
+    storeId = userProfile?.store_id || null;
+  } catch (err) {
+    // Non-fatal
+  }
+
   return {
     userId: result.userId,
     role: result.role as AuthContext['role'],
     email: result.email,
+    storeId,
   };
 }
 

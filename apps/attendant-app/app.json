@@ -2,13 +2,12 @@
   "expo": {
     "name": "yahadeen Pharm Go Staff",
     "slug": "yahadeen-attendant",
-    "version": "1.0.0",
-    "runtimeVersion": "1.0.0",
+    "version": "1.0.1",
+    "runtimeVersion": "1.0.1",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "yahadeenpharmgostaff",
     "userInterfaceStyle": "automatic",
-    "newArchEnabled": true,
     "primaryColor": "#0036B6",
     "ios": {
       "supportsTablet": true,

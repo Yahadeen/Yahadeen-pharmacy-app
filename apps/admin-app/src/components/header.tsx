@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Menu, Search, Bell, ChevronRight, ArrowLeft } from 'lucide-react';
 import { ConfirmModal } from './confirm-modal';
 import { breadcrumbFromPath, titleFromPath } from '@/lib/nav';
+import { clearAuthStorage, ensureFreshAccessToken } from '@/lib/auth-token';
 
 interface HeaderProps {
   isMobile: boolean;
@@ -28,6 +29,7 @@ export function Header({ isMobile, onToggleSidebar, logoutOpen: parentLogoutOpen
   const handleLogoutOpen = isLogoutControlled ? onLogoutOpen : setLogoutOpen;
   const handleLogout = isLogoutControlled ? onLogout : () => {
     setLogoutOpen(false);
+    clearAuthStorage();
     router.push('/login');
   };
 
@@ -48,7 +50,7 @@ export function Header({ isMobile, onToggleSidebar, logoutOpen: parentLogoutOpen
   useEffect(() => {
     const fetchUser = async () => {
       try {
-        const token = localStorage.getItem('auth_token');
+        const token = await ensureFreshAccessToken();
         if (token) {
           const response = await fetch('/api/me', {
             headers: {

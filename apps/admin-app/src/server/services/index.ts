@@ -8,6 +8,7 @@ export { UserService } from './user.service';
 export { AddressService } from './address.service';
 export { NotificationService } from './notification.service';
 export { ReportService } from './report.service';
+export { StoreService } from './store.service';
 
 // Export types
 export type { Product, ProductWithStock, CreateProductInput, UpdateProductInput } from './product.service';
@@ -19,3 +20,4 @@ export type { Profile, CreateAttendantInput, UpdateProfileInput } from './user.s
 export type { Address, CreateAddressInput, UpdateAddressInput } from './address.service';
 export type { Notification, CreateNotificationInput } from './notification.service';
 export type { SalesReport, BestSellingProduct, DeliveryPerformance } from './report.service';
+export type { Store } from './store.service';

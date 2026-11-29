@@ -2,16 +2,17 @@ import React from 'react';
 import { View, StyleSheet, Text, TouchableOpacity, ScrollView, RefreshControl, ActivityIndicator, Pressable } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAsync } from '@/src/hooks/useAsync';
 import { data } from '@/src/lib/data';
-import { Loading, EmptyState } from '@/src/components';
+import { Loading, EmptyState, TAB_BAR_CLEARANCE } from '@/src/components';
 import { SUPPORT_TICKET_STATUS_LABELS, SUPPORT_TICKET_PRIORITY_LABELS, SUPPORT_TICKET_STATUS_COLORS, SUPPORT_TICKET_PRIORITY_COLORS, RADIUS, SPACE, TYPE, type SupportTicket } from '@pharmago/shared';
 import { useTheme } from '@/src/theme';
 
 export default function SupportTabScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const { data: tickets, loading, reload } = useAsync(() => data.supportTickets(), []);
   const [refreshing, setRefreshing] = React.useState(false);
 
@@ -91,7 +92,13 @@ export default function SupportTabScreen() {
   }
 
   return (
-    <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={[
+        styles.container,
+        { backgroundColor: colors.background, paddingBottom: TAB_BAR_CLEARANCE + insets.bottom },
+      ]}
+    >
       <View style={[styles.header, { backgroundColor: colors.background }]}>
         <Text style={[TYPE.title, { color: colors.text }]}>Support</Text>
         <Text style={[TYPE.label, styles.headerSubtitle, { color: colors.mutedText }]}>

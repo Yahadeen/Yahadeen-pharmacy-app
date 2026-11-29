@@ -16,6 +16,7 @@ import {
   TAB_BAR_CLEARANCE,
 } from '@/src/components';
 import { useAsync } from '@/src/hooks/useAsync';
+import { useRoutedStore } from '@/src/hooks/useRoutedStore';
 import { data } from '@/src/lib/data';
 import { useCart } from '@/src/state/CartProvider';
 import { useToast } from '@/src/state/ToastProvider';
@@ -36,11 +37,17 @@ export default function CategoryScreen() {
   const cart = useCart();
   const toast = useToast();
   const [sort, setSort] = useState<Sort>('relevance');
+  const [rerouting, setRerouting] = useState(false);
+  const store = useRoutedStore();
 
   const view = useAsync(async () => {
     const [categories, products] = await Promise.all([
       data.categories(),
-      data.products({ category: slug ? slug : undefined, sort }),
+      data.products({
+        category: slug ? slug : undefined,
+        store_id: store.data?.storeId ?? undefined,
+        sort,
+      }),
     ]);
     const category = categories.find((c) => c.slug === slug) ?? null;
     return {
@@ -48,7 +55,22 @@ export default function CategoryScreen() {
       products: products.items,
       total: products.total,
     };
-  }, [slug, sort]);
+  }, [slug, sort, store.data?.storeId]);
+
+  // Re-run store routing excluding the current branch, then reload.
+  const tryAnotherStore = async () => {
+    const current = store.data?.storeId;
+    if (!current || rerouting) return;
+    setRerouting(true);
+    try {
+      await data.nearestStore(undefined, current);
+      await Promise.all([store.reload(), view.reload()]);
+    } catch {
+      // Keep the current branch if rerouting fails.
+    } finally {
+      setRerouting(false);
+    }
+  };
 
   const products = view.data?.products ?? [];
 
@@ -58,9 +80,10 @@ export default function CategoryScreen() {
         <ScreenHeader
           title={view.data?.category?.name ?? 'Category'}
           subtitle={
-            view.loading
+            view.loading || store.loading
               ? 'Loading…'
-              : `${view.data?.total ?? 0} ${view.data?.total === 1 ? 'product' : 'products'}`
+              : `${view.data?.total ?? 0} ${view.data?.total === 1 ? 'product' : 'products'}` +
+                (store.data?.storeName ? ` · ${store.data.storeName}` : '')
           }
           onBack={() => router.back()}
         />
@@ -117,6 +140,22 @@ export default function CategoryScreen() {
               message={view.error}
               actionLabel="Try again"
               onAction={view.reload}
+            />
+          ) : store.data && !store.data.storeId ? (
+            <EmptyState
+              icon="map-pin"
+              title="Where should we deliver?"
+              message="Add a delivery address and we'll show you what's in stock at your nearest branch."
+              actionLabel="Add address"
+              onAction={() => router.push('/(app)/addresses')}
+            />
+          ) : store.data?.storeName && store.data.productCount === 0 ? (
+            <EmptyState
+              icon="package"
+              title={`Nothing in inventory at ${store.data.storeName}`}
+              message="This branch is still being restocked — check back soon, or try another address to see a different store."
+              actionLabel={rerouting ? 'Finding next branch…' : 'Try another address'}
+              onAction={() => void tryAnotherStore()}
             />
           ) : (
             <EmptyState

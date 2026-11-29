@@ -1,12 +1,58 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Image from 'next/image';
 
-export default function SignupPage() {
+interface StoreDetails {
+  id: string;
+  name: string;
+  code?: string | null;
+  city?: string | null;
+}
+
+interface InviteDetails {
+  valid?: boolean;
+  email?: string;
+  role?: string;
+  department?: string | null;
+  store_id?: string | null;
+  store?: StoreDetails | null;
+  access?: unknown;
+}
+
+interface AccessEntry {
+  feature?: string;
+  can_view?: boolean;
+  can_create?: boolean;
+  can_edit?: boolean;
+  can_delete?: boolean;
+  [key: string]: unknown;
+}
+
+function getAccessEntries(access: unknown): AccessEntry[] {
+  if (!access) return [];
+  if (Array.isArray(access)) {
+    return access.filter((entry): entry is AccessEntry => Boolean(entry && typeof entry === 'object'));
+  }
+  if (typeof access === 'object') {
+    return Object.entries(access as Record<string, unknown>).map(([feature, permissions]) => ({
+      feature,
+      ...(permissions && typeof permissions === 'object' ? permissions as Record<string, unknown> : {}),
+    })) as AccessEntry[];
+  }
+  return [];
+}
+
+function getErrorMessage(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback;
+}
+
+function SignupForm() {
   const router = useRouter();
-  const [inviteCode, setInviteCode] = useState('');
+  const searchParams = useSearchParams();
+  const autoVerifiedCode = useRef<string | null>(null);
+  const [inviteCode, setInviteCode] = useState(() => searchParams.get('code')?.toUpperCase() || '');
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -15,21 +61,17 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [step, setStep] = useState<'verify' | 'register'>('verify');
-  const [inviteData, setInviteData] = useState<any>(null);
-  const [department, setDepartment] = useState('');
-  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+  const [inviteData, setInviteData] = useState<InviteDetails | null>(null);
 
-  const handleVerifyInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const verifyInviteCode = useCallback(async (code: string) => {
     setLoading(true);
     setError('');
 
     try {
-      // Verify invite code with backend
       const response = await fetch('/api/invites/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: inviteCode }),
+        body: JSON.stringify({ code }),
       });
 
       const data = await response.json();
@@ -39,12 +81,25 @@ export default function SignupPage() {
       }
 
       setInviteData(data);
+      setEmail(data.email || '');
       setStep('register');
-    } catch (err: any) {
-      setError(err.message || 'Failed to verify invite code');
+    } catch (error) {
+      setError(getErrorMessage(error, 'Failed to verify invite code'));
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const code = searchParams.get('code')?.toUpperCase();
+    if (!code || autoVerifiedCode.current === code) return;
+    autoVerifiedCode.current = code;
+    void verifyInviteCode(code);
+  }, [searchParams, verifyInviteCode]);
+
+  const handleVerifyInvite = (e: React.FormEvent) => {
+    e.preventDefault();
+    void verifyInviteCode(inviteCode);
   };
 
   const handleSignup = async (e: React.FormEvent) => {
@@ -68,8 +123,6 @@ export default function SignupPage() {
           full_name: fullName,
           phone,
           password,
-          department: inviteData?.role === 'admin' ? department : undefined,
-          permissions: inviteData?.role === 'admin' ? selectedPermissions : undefined,
         }),
       });
 
@@ -80,41 +133,34 @@ export default function SignupPage() {
       }
 
       router.push('/login?registered=true');
-    } catch (err: any) {
-      setError(err.message || 'Registration failed');
+    } catch (error) {
+      setError(getErrorMessage(error, 'Registration failed'));
     } finally {
       setLoading(false);
     }
   };
 
-  const togglePermission = (permission: string) => {
-    setSelectedPermissions(prev =>
-      prev.includes(permission)
-        ? prev.filter(p => p !== permission)
-        : [...prev, permission]
-    );
+  const isAdminInvite = inviteData?.role === 'admin' || inviteData?.role === 'super_admin';
+  const storeLabel = inviteData?.store
+    ? `${inviteData.store.name}${inviteData.store.code ? ` (${inviteData.store.code})` : ''}${inviteData.store.city ? ` - ${inviteData.store.city}` : ''}`
+    : inviteData?.store_id
+      ? 'Assigned store'
+      : inviteData?.role === 'super_admin'
+        ? 'All branches'
+        : 'Unassigned';
+  const accessEntries = getAccessEntries(inviteData?.access);
+  const readOnlyInputStyle = {
+    width: '100%',
+    padding: '12px 14px',
+    borderRadius: 10,
+    border: '1px solid var(--border)',
+    background: 'var(--surface)',
+    color: 'var(--text-muted)',
+    fontSize: 14,
+    outline: 'none',
+    boxSizing: 'border-box' as const,
+    cursor: 'default',
   };
-
-  const departments = [
-    'Operations',
-    'Inventory Management',
-    'Order Fulfillment',
-    'Customer Support',
-    'Finance',
-    'Human Resources',
-    'Marketing',
-  ];
-
-  const availablePermissions = [
-    'manage_users',
-    'manage_products',
-    'manage_inventory',
-    'manage_orders',
-    'manage_categories',
-    'view_analytics',
-    'manage_staff',
-    'manage_settings',
-  ];
 
   return (
     <div
@@ -232,6 +278,44 @@ export default function SignupPage() {
               Create your admin account
             </p>
             <form onSubmit={handleSignup} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-2)' }}>
+                <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--text-dim)', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 }}>
+                  Invitation Details
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 5 }}>Role</label>
+                    <input readOnly value={inviteData?.role?.replace('_', ' ') || ''} style={readOnlyInputStyle} />
+                  </div>
+                  <div>
+                    <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 5 }}>Assigned Store</label>
+                    <input readOnly value={storeLabel} style={readOnlyInputStyle} />
+                  </div>
+                  {isAdminInvite && inviteData?.department && (
+                    <div>
+                      <label style={{ display: 'block', fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 5 }}>Department</label>
+                      <input readOnly value={inviteData.department} style={readOnlyInputStyle} />
+                    </div>
+                  )}
+                </div>
+                {isAdminInvite && accessEntries.length > 0 && (
+                  <div style={{ marginTop: 12 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', marginBottom: 6 }}>Assigned Access</div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {accessEntries.map((entry, index) => {
+                        const permissions = ['can_view', 'can_create', 'can_edit', 'can_delete'].filter((permission) => entry[permission]);
+                        return (
+                          <div key={entry.feature || index} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 12 }}>
+                            <span style={{ color: 'var(--text)', fontWeight: 600 }}>{entry.feature?.replace(/_/g, ' ') || 'Access'}</span>
+                            <span style={{ color: 'var(--text-muted)' }}>{permissions.map((permission) => permission.replace('can_', '')).join(', ') || 'No permissions'}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <div>
                 <label
                   style={{
@@ -282,13 +366,16 @@ export default function SignupPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="admin@yahadeen.com"
                   required
+                  readOnly={isAdminInvite}
+                  aria-readonly={isAdminInvite}
+                  title={isAdminInvite ? 'Email is assigned by the invitation' : undefined}
                   style={{
                     width: '100%',
                     padding: '12px 14px',
                     borderRadius: 10,
                     border: '1px solid var(--border)',
-                    background: 'var(--surface-2)',
-                    color: 'var(--text)',
+                    background: isAdminInvite ? 'var(--surface)' : 'var(--surface-2)',
+                    color: isAdminInvite ? 'var(--text-muted)' : 'var(--text)',
                     fontSize: 14,
                     outline: 'none',
                     boxSizing: 'border-box',
@@ -393,92 +480,6 @@ export default function SignupPage() {
                 />
               </div>
 
-              {inviteData?.role === 'admin' && (
-                <>
-                  <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        color: 'var(--text-muted)',
-                        marginBottom: 6,
-                      }}
-                    >
-                      Department
-                    </label>
-                    <select
-                      value={department}
-                      onChange={(e) => setDepartment(e.target.value)}
-                      required
-                      style={{
-                        width: '100%',
-                        padding: '12px 14px',
-                        borderRadius: 10,
-                        border: '1px solid var(--border)',
-                        background: 'var(--surface-2)',
-                        color: 'var(--text)',
-                        fontSize: 14,
-                        outline: 'none',
-                        boxSizing: 'border-box',
-                      }}
-                    >
-                      <option value="">Select Department</option>
-                      {departments.map((dept) => (
-                        <option key={dept} value={dept}>
-                          {dept}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      style={{
-                        display: 'block',
-                        fontSize: 12,
-                        fontWeight: 600,
-                        color: 'var(--text-muted)',
-                        marginBottom: 8,
-                      }}
-                    >
-                      Permissions
-                    </label>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                      {availablePermissions.map((permission) => (
-                        <label
-                          key={permission}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 6,
-                            fontSize: 12,
-                            cursor: 'pointer',
-                            padding: '6px 10px',
-                            borderRadius: 6,
-                            background: selectedPermissions.includes(permission)
-                              ? 'var(--brand)'
-                              : 'var(--surface-2)',
-                            color: selectedPermissions.includes(permission)
-                              ? 'white'
-                              : 'var(--text)',
-                            transition: 'background 160ms ease',
-                          }}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={selectedPermissions.includes(permission)}
-                            onChange={() => togglePermission(permission)}
-                            style={{ display: 'none' }}
-                          />
-                          {permission.replace(/_/g, ' ').toUpperCase()}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-
               {error && (
                 <div
                   style={{
@@ -537,5 +538,13 @@ export default function SignupPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignupForm />
+    </Suspense>
   );
 }

@@ -12,10 +12,15 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const unreadOnly = searchParams.get('unread') === 'true';
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) : undefined;
+    const storeIdParam = searchParams.get('store_id');
+    const storeIdFilter = auth.role === 'super_admin' && storeIdParam && storeIdParam !== 'all'
+      ? storeIdParam
+      : undefined;
 
-    const notifications = await NotificationService.getNotifications(auth.userId, {
+    const notifications = await NotificationService.getNotifications(auth.userId, auth, {
       unread_only: unreadOnly,
       limit,
+      store_id: storeIdFilter,
     });
 
     return NextResponse.json(notifications);

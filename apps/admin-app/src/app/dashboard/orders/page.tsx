@@ -7,6 +7,8 @@ import { Eye, FileText, ImageIcon, Package, X } from 'lucide-react';
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<any[]>([]);
+  const [stores, setStores] = useState<any[]>([]);
+  const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
@@ -25,13 +27,36 @@ export default function OrdersPage() {
   }, []);
 
   useEffect(() => {
+    fetchStores();
+  }, []);
+
+  useEffect(() => {
     fetchOrders();
-  }, [statusFilter]);
+  }, [statusFilter, selectedStoreFilter]);
+
+  const fetchStores = async () => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      const response = await fetch('/api/admin/stores', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setStores(Array.isArray(data) ? data : []);
+      }
+    } catch (e) {
+      console.error('Failed to fetch stores:', e);
+    }
+  };
 
   const fetchOrders = async () => {
     try {
       const token = localStorage.getItem('auth_token');
-      const url = statusFilter ? `/api/orders?status=${statusFilter}` : '/api/orders';
+      const params = new URLSearchParams();
+      if (statusFilter) params.append('status', statusFilter);
+      if (selectedStoreFilter !== 'all') params.append('store_id', selectedStoreFilter);
+
+      const url = `/api/orders?${params.toString()}`;
       const response = await fetch(url, {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -45,8 +70,7 @@ export default function OrdersPage() {
       }
       
       const data = await response.json();
-      console.log('Orders data:', data);
-      setOrders(Array.isArray(data) ? data : []);
+      setOrders(Array.isArray(data) ? data : data.items || []);
     } catch (error) {
       console.error('Failed to fetch orders:', error);
       setOrders([]);
@@ -155,35 +179,62 @@ export default function OrdersPage() {
           borderRadius: 16,
           padding: 16,
           display: 'flex',
-          gap: 12,
+          gap: 16,
           alignItems: 'center',
+          flexWrap: 'wrap',
         }}
       >
-        <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>Filter:</label>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          style={{
-            padding: '8px 12px',
-            borderRadius: 8,
-            border: '1px solid var(--border)',
-            background: 'var(--surface-2)',
-            color: 'var(--text)',
-            fontSize: 14,
-            outline: 'none',
-          }}
-        >
-          <option value="">All Statuses</option>
-          <option value="pending_payment">Pending Payment</option>
-          <option value="paid">Paid</option>
-          <option value="confirmed">Confirmed</option>
-          <option value="preparing">Preparing</option>
-          <option value="packed">Packed</option>
-          <option value="ready_for_pickup">Ready for Pickup</option>
-          <option value="out_for_delivery">Out for Delivery</option>
-          <option value="delivered">Delivered</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <label style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted)' }}>Store Branch:</label>
+          <select
+            value={selectedStoreFilter}
+            onChange={(e) => setSelectedStoreFilter(e.target.value)}
+            style={{
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--border)',
+              background: 'var(--surface-2)',
+              color: 'var(--text)',
+              fontSize: 14,
+              outline: 'none',
+            }}
+          >
+            <option value="all">All Stores (Platform Overall)</option>
+            {stores.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.code})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <label style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted)' }}>Status:</label>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            style={{
+              padding: '8px 12px',
+              borderRadius: 8,
+              border: '1px solid var(--border)',
+              background: 'var(--surface-2)',
+              color: 'var(--text)',
+              fontSize: 14,
+              outline: 'none',
+            }}
+          >
+            <option value="">All Statuses</option>
+            <option value="pending_payment">Pending Payment</option>
+            <option value="paid">Paid</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="preparing">Preparing</option>
+            <option value="packed">Packed</option>
+            <option value="ready_for_pickup">Ready for Pickup</option>
+            <option value="out_for_delivery">Out for Delivery</option>
+            <option value="delivered">Delivered</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
       </div>
 
       {/* Mobile Card View */}

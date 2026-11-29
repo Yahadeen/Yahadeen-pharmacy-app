@@ -37,17 +37,23 @@ export async function verifyToken(token: string): Promise<{ userId: string; role
   const { data, error } = await supabase.auth.getUser(token);
   
   if (error || !data.user) {
+    console.error('[verifyToken] auth.getUser failed:', error?.message, error?.status, error?.code);
     return null;
   }
 
   // Fetch user role from users table
-  const { data: user } = await supabaseAdmin
+  const { data: user, error: userError } = await supabaseAdmin
     .from('users')
     .select('role, is_active')
     .eq('id', data.user.id)
     .single();
 
+  if (userError) {
+    console.error('[verifyToken] users lookup failed:', userError.message, userError.code);
+  }
+
   if (!user || !user.is_active) {
+    console.error('[verifyToken] user missing or inactive:', data.user.id, user);
     return null;
   }
 

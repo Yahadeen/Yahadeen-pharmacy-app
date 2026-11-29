@@ -14,6 +14,7 @@ import type {
   Category,
   CreateOrderPayload,
   DeliveryQuote,
+  NearestStoreResult,
   OrderDetail,
   OrderSummary,
   Paginated,
@@ -26,6 +27,7 @@ import { api } from './api';
 import {
   demoAddresses,
   demoCategories,
+  demoNearestStore,
   demoNotifications,
   demoOrderSummaries,
   demoOrders,
@@ -88,6 +90,9 @@ function filterProducts(query: ProductQuery): Paginated<ProductWithStock> {
   };
 }
 
+/** Cached default-address branch lookup; cleared whenever addresses change. */
+let nearestStorePromise: Promise<NearestStoreResult> | null = null;
+
 export const data = {
   /* -------------------------------------------------------------- profile -- */
   me: (): Promise<Profile> => (DEMO_MODE ? settle(demoProfile) : api.me.get()),
@@ -112,19 +117,39 @@ export const data = {
     return settle(found);
   },
 
-  featured: (): Promise<ProductWithStock[]> =>
+  featured: (storeId?: string): Promise<ProductWithStock[]> =>
     DEMO_MODE
       ? settle(demoProducts.filter((p) => p.quantity > 0).slice(0, 6))
-      : api.products.featured(),
+      : api.products.featured(storeId),
 
   watchRestock: (id: string): Promise<void> =>
     DEMO_MODE ? settle(undefined) : api.products.watchRestock(id),
 
+  /* ---------------------------------------------------------------- stores -- */
+  nearestStore: (addressId?: string, excludeStoreId?: string): Promise<NearestStoreResult> => {
+    // Explicit address or a "try another branch" reroute bypasses the cache —
+    // and a successful reroute invalidates it since the stored mapping changed.
+    if (addressId || excludeStoreId) {
+      const promise = DEMO_MODE
+        ? settle<NearestStoreResult>(excludeStoreId ? { store: null, address_id: null } : demoNearestStore)
+        : api.stores.nearest(addressId, excludeStoreId);
+      if (!DEMO_MODE) {
+        promise.then(() => { nearestStorePromise = null; }).catch(() => {});
+      }
+      return promise;
+    }
+    if (!nearestStorePromise) {
+      nearestStorePromise = DEMO_MODE ? settle(demoNearestStore) : api.stores.nearest();
+    }
+    return nearestStorePromise;
+  },
+
   /* ------------------------------------------------------------ addresses -- */
   addresses: (): Promise<Address[]> => (DEMO_MODE ? settle(demoAddresses) : api.addresses.list()),
 
-  createAddress: (payload: Omit<Address, 'id' | 'user_id' | 'created_at' | 'updated_at'>): Promise<Address> =>
-    DEMO_MODE
+  createAddress: (payload: Omit<Address, 'id' | 'user_id' | 'created_at' | 'updated_at'>): Promise<Address> => {
+    nearestStorePromise = null;
+    return DEMO_MODE
       ? settle({
           ...payload,
           id: `a${Date.now()}`,
@@ -132,16 +157,20 @@ export const data = {
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
-      : api.addresses.create(payload),
+      : api.addresses.create(payload);
+  },
 
   updateAddress: (id: string, patch: Partial<Address>): Promise<Address> => {
+    nearestStorePromise = null;
     if (!DEMO_MODE) return api.addresses.update(id, patch);
     const found = demoAddresses.find((a) => a.id === id) ?? demoAddresses[0];
     return settle({ ...found, ...patch });
   },
 
-  removeAddress: (id: string): Promise<void> =>
-    DEMO_MODE ? settle(undefined) : api.addresses.remove(id),
+  removeAddress: (id: string): Promise<void> => {
+    nearestStorePromise = null;
+    return DEMO_MODE ? settle(undefined) : api.addresses.remove(id);
+  },
 
   /* --------------------------------------------------------------- orders -- */
   orders: (params: { status?: string; page?: number } = {}): Promise<Paginated<OrderSummary>> => {

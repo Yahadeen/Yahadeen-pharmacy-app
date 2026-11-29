@@ -6,6 +6,8 @@ import { DetailsModal } from '@/components/details-modal';
 
 export default function InventoryPage() {
   const [inventory, setInventory] = useState<any[]>([]);
+  const [stores, setStores] = useState<any[]>([]);
+  const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'low' | 'out'>('all');
   const [adjustModalOpen, setAdjustModalOpen] = useState(false);
@@ -22,13 +24,33 @@ export default function InventoryPage() {
   }, []);
 
   useEffect(() => {
+    fetchStores();
+  }, []);
+
+  useEffect(() => {
     fetchInventory();
-  }, [filter]);
+  }, [filter, selectedStoreFilter]);
+
+  const fetchStores = async () => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      const response = await fetch('/api/admin/stores', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setStores(Array.isArray(data) ? data : []);
+      }
+    } catch (e) {
+      console.error('Failed to fetch stores:', e);
+    }
+  };
 
   const fetchInventory = async () => {
     try {
       const token = localStorage.getItem('auth_token');
-      const response = await fetch('/api/products', {
+      const storeQuery = selectedStoreFilter !== 'all' ? `?store_id=${selectedStoreFilter}` : '';
+      const response = await fetch(`/api/products${storeQuery}`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -110,9 +132,27 @@ export default function InventoryPage() {
       <div
         style={{
           display: 'flex',
-          gap: 8,
+          gap: 12,
+          alignItems: 'center',
+          flexWrap: 'wrap',
         }}
       >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface)', border: '1px solid var(--border)', padding: '6px 12px', borderRadius: 10 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Store:</span>
+          <select
+            value={selectedStoreFilter}
+            onChange={(e) => setSelectedStoreFilter(e.target.value)}
+            style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 600, cursor: 'pointer', outline: 'none' }}
+          >
+            <option value="all">All Stores (Platform Overall)</option>
+            {stores.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.code})
+              </option>
+            ))}
+          </select>
+        </div>
+
         <button
           onClick={() => setFilter('all')}
           style={{

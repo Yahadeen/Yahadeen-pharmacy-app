@@ -128,13 +128,8 @@ export function SessionProvider({ children }: PropsWithChildren) {
       setSession(next);
       setProfile(row);
       setStatus('signed_in');
-
-      // Register push token when user signs in
-      if (next && row) {
-        void registerPushToken();
-      }
     },
-    [loadProfile, registerPushToken],
+    [loadProfile],
   );
 
   /** Demo mode only: pull the fixture profile and open the gate. */

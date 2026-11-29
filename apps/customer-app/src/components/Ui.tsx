@@ -54,9 +54,15 @@ export function Screen({
   style,
 }: ScreenProps) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const pad = [
     padded && styles.gutter,
-    tabBarPadding && { paddingBottom: TAB_BAR_CLEARANCE },
+    tabBarPadding
+      ? // Floating tab bar sits `insets.bottom` above the screen edge, so the
+        // clearance has to grow with gesture/3-button navigation bars.
+        { paddingBottom: TAB_BAR_CLEARANCE + insets.bottom }
+      : // Regular screens still need to clear the system navigation bar.
+        { paddingBottom: insets.bottom },
   ];
 
   return (

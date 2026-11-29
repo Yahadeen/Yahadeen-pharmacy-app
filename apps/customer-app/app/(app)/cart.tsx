@@ -27,6 +27,9 @@ import {
   ScreenHeader,
   StickyBar,
 } from '@/src/components';
+import { useAsync } from '@/src/hooks/useAsync';
+import { data } from '@/src/lib/data';
+import { formatStoreDistance, isFarStoreDistance } from '@/src/lib/storeInsights';
 import { useCart } from '@/src/state/CartProvider';
 import { useTheme } from '@/src/theme';
 
@@ -39,6 +42,7 @@ export default function Cart() {
   const qualifiesForFreeDelivery = remaining <= 0;
   const progress = Math.min(1, cart.subtotalKobo / FREE_DELIVERY_THRESHOLD_KOBO);
   const [showClearModal, setShowClearModal] = useState(false);
+  const storeInfo = useAsync(() => data.nearestStore(), []);
 
   const confirmClear = () => {
     setShowClearModal(true);
@@ -125,6 +129,17 @@ export default function Cart() {
             />
           </View>
         </View>
+
+        {isFarStoreDistance(storeInfo.data?.distance_km) && !!storeInfo.data?.store && (
+          <View style={[styles.farNote, { backgroundColor: colors.warningSoft }]}>
+            <Feather name="truck" size={16} color={colors.warning} />
+            <Text style={[TYPE.caption, styles.flex, { color: colors.warning }]}>
+              Your order will be fulfilled by {storeInfo.data.store.name},{' '}
+              {formatStoreDistance(storeInfo.data.distance_km!)} from your address — delivery may
+              take longer than usual, or you can wait for your nearest branch to restock.
+            </Text>
+          </View>
+        )}
 
         {cart.requiresPrescription && (
           <View style={[styles.rxNote, { backgroundColor: colors.warningSoft }]}>
@@ -231,6 +246,15 @@ const styles = StyleSheet.create({
   trackFill: { height: '100%', borderRadius: RADIUS.pill },
 
   rxNote: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: SPACE.sm,
+    padding: SPACE.md,
+    borderRadius: RADIUS.md,
+    marginBottom: SPACE.lg,
+  },
+
+  farNote: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: SPACE.sm,

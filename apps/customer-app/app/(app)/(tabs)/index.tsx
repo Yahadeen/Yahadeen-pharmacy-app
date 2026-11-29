@@ -12,7 +12,8 @@ import {
   formatNaira,
 } from '@pharmago/shared';
 import { useRouter } from 'expo-router';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BrandGradient,
@@ -22,9 +23,12 @@ import {
   ProductCard,
   ProductCardSkeleton,
   SectionHeader,
+  TAB_BAR_CLEARANCE,
 } from '@/src/components';
 import { useAsync } from '@/src/hooks/useAsync';
-import { data } from '@/src/lib/data';
+import { DEMO_MODE, data } from '@/src/lib/data';
+import { formatStoreDistance, isFarStoreDistance } from '@/src/lib/storeInsights';
+import { requestPushRegistration } from '@/src/lib/push-registration';
 import { useCart } from '@/src/state/CartProvider';
 import { useSession } from '@/src/state/SessionProvider';
 import { useToast } from '@/src/state/ToastProvider';
@@ -44,22 +48,93 @@ export default function Home() {
   const cart = useCart();
   const toast = useToast();
 
+  const addresses = useAsync(() => data.addresses(), []);
+
   const home = useAsync(async () => {
+    // The branch lookup scopes the featured rail to products that store can
+    // fulfil; it resolves the user's default address server-side. A failure
+    // here should not take down the whole home feed.
+    let nearest = null;
+    try {
+      nearest = await data.nearestStore();
+    } catch {
+      nearest = null;
+    }
+    const storeId = nearest?.store?.id ?? undefined;
+
     const [categories, featured, orders, notifications] = await Promise.all([
       data.categories(),
-      data.featured(),
+      data.featured(storeId),
       data.orders(),
       data.notifications(),
     ]);
+
     return {
       categories,
       featured,
       activeOrder: orders?.items?.find((o) => OPEN_ORDER_STATUSES.includes(o.status)) ?? null,
       unread: notifications?.filter((n) => !n.read_at).length ?? 0,
+      routedStoreName: nearest?.store?.name ?? null,
+      routedStoreId: nearest?.store?.id ?? null,
+      routedStoreDistanceKm: nearest?.distance_km ?? null,
     };
   }, []);
 
+  // Ask for push notification permission and register token when reaching home screen
+  useEffect(() => {
+    let isMounted = true;
+    async function initPush() {
+      if (DEMO_MODE) return;
+      try {
+        const registration = await requestPushRegistration();
+        if (registration && isMounted) {
+          await data.registerPushToken(registration.token, registration.platform, registration.deviceInfo);
+        }
+      } catch (err) {
+        console.warn('Push registration error on home screen:', err);
+      }
+    }
+    void initPush();
+
+    let responseSub: any = null;
+    import('expo-notifications')
+      .then((Notifications) => {
+        responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+          const notificationData = response.notification.request.content.data;
+          if (notificationData?.order_id) {
+            router.push(`/(app)/order/${notificationData.order_id}`);
+          }
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+      if (responseSub && typeof responseSub.remove === 'function') {
+        responseSub.remove();
+      }
+    };
+  }, [router]);
+
   const firstName = profile?.full_name?.trim().split(/\s+/)[0] ?? 'there';
+
+  const [rerouting, setRerouting] = useState(false);
+
+  // "Try another address": re-run the routing algorithm excluding the current
+  // branch, so the customer lands on the next nearest store.
+  const tryAnotherStore = async () => {
+    const current = home.data?.routedStoreId;
+    if (!current || rerouting) return;
+    setRerouting(true);
+    try {
+      await data.nearestStore(undefined, current);
+      await home.reload();
+    } catch {
+      // Keep the current branch if rerouting fails.
+    } finally {
+      setRerouting(false);
+    }
+  };
 
   const add = (productId: string) => {
     const product = home.data?.featured.find((p) => p.id === productId);
@@ -74,7 +149,12 @@ export default function Home() {
       <View style={[styles.headerContainer, { backgroundColor: colors.background }]}>
         <View style={styles.header}>
           <View style={styles.flex}>
-            <Text style={[TYPE.label, { color: colors.mutedText }]}>{greeting()},</Text>
+            <View style={styles.locationRow}>
+              {home.loading && <ActivityIndicator size={11} color={colors.primary} />}
+              <Text style={[TYPE.label, { color: colors.mutedText }]}>
+                {home.loading ? 'Locating nearest branch…' : home.data?.routedStoreName ? `Fulfilling via ${home.data.routedStoreName}` : greeting()}
+              </Text>
+            </View>
             <Text numberOfLines={1} style={[TYPE.title, { color: colors.text }]}>
               {firstName}
             </Text>
@@ -152,6 +232,58 @@ export default function Home() {
           />
         }
       >
+        {/* Address & Store Routing Prompt Banner */}
+        {addresses.data && addresses.data.length === 0 && (
+          <View style={[styles.addressBanner, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
+            <Feather name="map-pin" size={20} color={colors.primary} />
+            <View style={styles.flex}>
+              <Text style={[TYPE.label, { color: colors.text }]}>Delivery Address Required</Text>
+              <Text style={[TYPE.caption, { color: colors.mutedText, marginTop: 2 }]}>
+                Set your delivery address to automatically map your nearest Yahadeen Pharmacy branch.
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => router.push('/(app)/addresses')}
+              style={[styles.addressBannerBtn, { backgroundColor: colors.primary }]}
+            >
+              <Text style={[styles.addressBannerBtnText, { color: colors.onPrimary }]}>Add</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* Far-branch warning: the routed store is very far from the address,
+            so orders will have a long lead time — offer the nearest branch back. */}
+        {!home.loading &&
+          isFarStoreDistance(home.data?.routedStoreDistanceKm) &&
+          !!home.data?.routedStoreName && (
+          <View style={[styles.farBanner, { backgroundColor: colors.primarySoft, borderColor: colors.primary }]}>
+            <Feather name="truck" size={20} color={colors.primary} />
+            <View style={styles.flex}>
+              <Text style={[TYPE.label, { color: colors.text }]}>
+                {home.data.routedStoreName} is {formatStoreDistance(home.data.routedStoreDistanceKm!)} away
+              </Text>
+              <Text style={[TYPE.caption, { color: colors.mutedText, marginTop: 2, lineHeight: 17 }]}>
+                Orders from this branch may take longer to arrive. You can switch
+                back to your nearest branch — or wait for it to restock.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={rerouting}
+                onPress={() => void tryAnotherStore()}
+                style={[styles.farBannerBtn, { borderColor: colors.primary, opacity: rerouting ? 0.7 : 1 }]}
+              >
+                {rerouting ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Text style={[TYPE.caption, { color: colors.primary, fontWeight: '800' }]}>
+                    Switch to nearest branch
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         <Entrance style={styles.heroEntrance}>
           {home.data?.activeOrder ? (
             <Pressable
@@ -189,7 +321,7 @@ export default function Home() {
             <BrandGradient style={styles.hero}>
               <Text style={styles.heroTitle}>Free delivery on orders over ₦50,000</Text>
               <Text style={styles.heroBody}>
-                Order before 6pm and a rider brings it the same day, anywhere in Lagos.
+                Order before 6pm and a rider brings it the same day to your doorstep, nationwide across Nigeria.
               </Text>
               <Pressable
                 accessibilityRole="button"
@@ -225,6 +357,57 @@ export default function Home() {
               ))}
         </View>
       </View>
+
+      {/* Empty inventory for the routed branch */}
+      {!home.loading && !home.error && !!home.data?.routedStoreName && (home.data?.featured.length ?? 0) === 0 && (
+        <View style={[styles.emptyInventory, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.emptyIcon, { backgroundColor: colors.primarySoft }]}>
+            <Feather name="package" size={20} color={colors.primary} />
+          </View>
+          <Text style={[TYPE.label, { color: colors.text, textAlign: 'center' }]}>
+            Nothing in inventory at {home.data.routedStoreName} yet
+          </Text>
+          <Text style={[TYPE.caption, { color: colors.mutedText, textAlign: 'center', lineHeight: 18 }]}>
+            We're still restocking this branch — check back soon, or try another
+            address to see a different store.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={rerouting}
+            onPress={() => void tryAnotherStore()}
+            style={[styles.emptyBtn, { backgroundColor: colors.primary, opacity: rerouting ? 0.7 : 1 }]}
+          >
+            {rerouting ? (
+              <ActivityIndicator size="small" color={colors.onPrimary} />
+            ) : (
+              <Text style={[TYPE.label, { color: colors.onPrimary }]}>Try another address</Text>
+            )}
+          </Pressable>
+        </View>
+      )}
+
+      {/* No delivery address → no branch can be resolved, so the catalogue is empty */}
+      {!home.loading && !home.error && !!home.data && !home.data.routedStoreId && (home.data?.featured.length ?? 0) === 0 && (
+        <View style={[styles.emptyInventory, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.emptyIcon, { backgroundColor: colors.primarySoft }]}>
+            <Feather name="map-pin" size={20} color={colors.primary} />
+          </View>
+          <Text style={[TYPE.label, { color: colors.text, textAlign: 'center' }]}>
+            Where should we deliver?
+          </Text>
+          <Text style={[TYPE.caption, { color: colors.mutedText, textAlign: 'center', lineHeight: 18 }]}>
+            Add a delivery address and we'll show you what's in stock at your
+            nearest branch.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/(app)/addresses')}
+            style={[styles.emptyBtn, { backgroundColor: colors.primary }]}
+          >
+            <Text style={[TYPE.label, { color: colors.onPrimary }]}>Add address</Text>
+          </Pressable>
+        </View>
+      )}
 
       {!!home.error && !home.loading && (
         <Pressable
@@ -269,6 +452,7 @@ const styles = StyleSheet.create({
   },
 
   header: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginBottom: SPACE.lg },
+  locationRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
 
   search: {
     flexDirection: 'row',
@@ -290,7 +474,7 @@ const styles = StyleSheet.create({
 
   scrollContent: {
     paddingHorizontal: SPACE.xl,
-    paddingBottom: SPACE.xl * 2, // Extra padding for tab bar
+    paddingBottom: TAB_BAR_CLEARANCE,
   },
 
   hero: { padding: SPACE.xl },
@@ -356,6 +540,32 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
   },
 
+  emptyInventory: {
+    alignItems: 'center',
+    gap: SPACE.sm,
+    marginTop: SPACE.lg,
+    marginBottom: SPACE.xl,
+    padding: SPACE.xl,
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+  },
+  emptyIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: RADIUS.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: SPACE.xs,
+  },
+  emptyBtn: {
+    marginTop: SPACE.sm,
+    paddingHorizontal: SPACE.xl,
+    paddingVertical: SPACE.sm + 2,
+    borderRadius: RADIUS.pill,
+    minWidth: 160,
+    alignItems: 'center',
+  },
+
   rxStrip: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -372,5 +582,42 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rxBody: { marginTop: 3, lineHeight: 17 },
+
+  addressBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.md,
+    padding: SPACE.lg,
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    marginBottom: SPACE.lg,
+  },
+  addressBannerBtn: {
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.pill,
+  },
+  addressBannerBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+
+  farBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: SPACE.md,
+    padding: SPACE.lg,
+    borderRadius: RADIUS.md,
+    borderWidth: 1.5,
+    marginBottom: SPACE.lg,
+  },
+  farBannerBtn: {
+    alignSelf: 'flex-start',
+    marginTop: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+  },
 });
 

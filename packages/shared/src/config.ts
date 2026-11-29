@@ -15,6 +15,16 @@ export const DELIVERY_BASE_FEE_KOBO = 50_000;
 /** Distance component of the delivery fee. ₦120 per kilometre. */
 export const DELIVERY_PER_KM_KOBO = 12_000;
 
+/**
+ * Cap on the distance used to price delivery. Beyond this the leg is treated
+ * as intercity — the customer still sees the real distance, but the fee stops
+ * scaling linearly so a far branch does not produce an absurd quote.
+ */
+export const DELIVERY_FEE_MAX_DISTANCE_KM = 50;
+
+/** Branches farther than this from the delivery address trigger far-store warnings. */
+export const FAR_STORE_DISTANCE_KM = 80;
+
 /** Hard cap per line so a mistyped quantity cannot drain the shelf. */
 export const MAX_QTY_PER_LINE = 20;
 

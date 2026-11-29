@@ -22,9 +22,29 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid or expired invite code' }, { status: 400 });
     }
 
-    return NextResponse.json({ 
+    let store = null;
+    if (invite.store_id) {
+      const { data: storeData, error: storeError } = await supabaseAdmin
+        .from('stores')
+        .select('id, name, code, address, city, state, phone, email')
+        .eq('id', invite.store_id)
+        .maybeSingle();
+
+      if (storeError) {
+        console.error('Error fetching invite store:', storeError);
+      } else {
+        store = storeData;
+      }
+    }
+
+    return NextResponse.json({
       valid: true,
+      email: invite.email,
       role: invite.role,
+      department: invite.department || null,
+      store_id: invite.store_id || null,
+      store,
+      access: invite.access || null,
     });
   } catch (error) {
     console.error('Error verifying invite:', error);

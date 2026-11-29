@@ -9,7 +9,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const count = await NotificationService.getUnreadCount(auth.userId);
+    const { searchParams } = new URL(request.url);
+    const storeIdParam = searchParams.get('store_id');
+    const storeIdFilter = auth.role === 'super_admin' && storeIdParam && storeIdParam !== 'all'
+      ? storeIdParam
+      : undefined;
+
+    const count = await NotificationService.getUnreadCount(auth.userId, auth, storeIdFilter);
 
     return NextResponse.json({ count });
   } catch (error) {

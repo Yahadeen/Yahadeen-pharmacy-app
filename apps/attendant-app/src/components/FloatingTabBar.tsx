@@ -1,10 +1,7 @@
 /**
- * Telegram-style floating tab bar: a compact, content-sized pill centred at the
- * bottom of the screen. The focused tab expands into a solid brand pill with its
- * icon and label; the others stay icon-only.
- *
- * Ported from `worknow-mobile` and trimmed to three tabs — fewer mounted screens
- * means a lighter app, which is the point.
+ * Compact Telegram-style floating tab bar for the attendant app: a very compact,
+ * closely packed pill centered at the bottom of the screen. Inactive tabs are compact
+ * icon-only pills, and the active tab smoothly expands into a brand-colored pill with its icon and title.
  */
 import { Feather } from '@expo/vector-icons';
 import { RADIUS, SPACE } from '@pharmago/shared';
@@ -20,9 +17,6 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/src/theme';
 
-const TAB_WIDTH = 86;
-const TAB_GAP = 2;
-
 export type TabItem = {
   /** Must match the route file name in `app/(app)/(tabs)/`. */
   name: string;
@@ -30,7 +24,9 @@ export type TabItem = {
   icon: keyof typeof Feather.glyphMap;
 };
 
-const SPRING = { damping: 20, stiffness: 220, mass: 0.7 } as const;
+const SPRING = { damping: 22, stiffness: 240, mass: 0.6 } as const;
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 function TabButton({
   item,
@@ -44,33 +40,40 @@ function TabButton({
   onLongPress?: () => void;
 }) {
   const { colors } = useTheme();
-  // Animating the label's width/opacity is what makes the pill feel like it
-  // grows rather than snapping between two layouts.
   const progress = useDerivedValue(() => withSpring(focused ? 1 : 0, SPRING), [focused]);
+
+  const animatedStyle = useAnimatedStyle(() => {
+    // Inactive width = 46px (icon only), active width expands to ~92px
+    const width = 46 + progress.value * 46;
+    return {
+      width,
+      backgroundColor: focused ? colors.primary : 'transparent',
+    };
+  });
 
   const labelStyle = useAnimatedStyle(() => ({
     opacity: progress.value,
-    maxWidth: progress.value * 90,
-    marginLeft: progress.value * (4 + 2),
+    maxWidth: progress.value * 65,
+    marginLeft: progress.value * 4,
   }));
 
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityState={{ selected: focused }}
       accessibilityLabel={item.title}
       onPress={onPress}
       onLongPress={onLongPress}
-      style={[styles.item, focused && { backgroundColor: colors.primary }]}
+      style={[styles.item, animatedStyle]}
     >
-      <Feather name={item.icon} size={20} color={focused ? colors.onPrimary : colors.mutedText} />
+      <Feather name={item.icon} size={18} color={focused ? colors.onPrimary : colors.mutedText} />
       <Animated.Text
         numberOfLines={1}
         style={[styles.itemLabel, labelStyle, { color: colors.onPrimary }]}
       >
         {item.title}
       </Animated.Text>
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -81,16 +84,6 @@ export function FloatingTabBar({
 }: Pick<BottomTabBarProps, 'state' | 'navigation'> & { tabs: TabItem[] }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const activeIndex = useDerivedValue(() => state.index, [state.index]);
-
-  const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [
-      {
-        translateX: withSpring(activeIndex.value * (TAB_WIDTH + TAB_GAP), SPRING),
-      },
-    ],
-    width: withSpring(TAB_WIDTH, SPRING),
-  }));
 
   return (
     <View
@@ -98,23 +91,11 @@ export function FloatingTabBar({
       style={[styles.barWrap, { bottom: insets.bottom > 0 ? insets.bottom : 12 }]}
     >
       <BlurView
-        intensity={70}
+        intensity={75}
         tint={colors.blurTint}
         style={[styles.bar, { borderColor: colors.glassBorder, shadowColor: colors.shadow }]}
       >
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.glass }]} />
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.activeIndicator,
-            {
-              backgroundColor: colors.primary,
-              shadowColor: colors.shadow,
-              left: 8,
-            },
-            indicatorStyle,
-          ]}
-        />
         {state.routes.map((route, index) => {
           const item = tabs.find((t) => t.name === route.name);
           if (!item) return null;
@@ -147,36 +128,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    borderRadius: 30,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    borderRadius: 28,
     borderWidth: 1,
     overflow: 'hidden',
-    shadowOpacity: 0.2,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 12,
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
   },
   item: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    width: TAB_WIDTH,
-    height: 44,
-    minWidth: 44,
-    paddingHorizontal: 12,
+    height: 40,
     borderRadius: RADIUS.pill,
     zIndex: 1,
   },
-  activeIndicator: {
-    position: 'absolute',
-    top: 8,
-    height: 44,
-    borderRadius: RADIUS.pill,
-    shadowOpacity: 0.18,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 8,
-  },
-  itemLabel: { fontSize: 13, fontWeight: '800', overflow: 'hidden' },
+  itemLabel: { fontSize: 12, fontWeight: '800', overflow: 'hidden' },
 });

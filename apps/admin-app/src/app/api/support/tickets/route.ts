@@ -13,6 +13,7 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get('status');
     const priority = searchParams.get('priority');
     const order_id = searchParams.get('order_id');
+    const storeIdParam = searchParams.get('store_id');
 
     let query = supabaseAdmin
       .from('support_tickets')
@@ -21,7 +22,12 @@ export async function GET(request: NextRequest) {
         orders:order_id (
           code,
           total_kobo,
-          status
+          status,
+          store_id,
+          stores (
+            name,
+            code
+          )
         ),
         customer:customer_id (
           id,
@@ -44,15 +50,37 @@ export async function GET(request: NextRequest) {
       `)
       .order('created_at', { ascending: false });
 
-    // Filter by user role (only for customer/attendant)
+    // Filter by user role & store scoping
     if (auth.role === 'customer') {
       const verifiedAuth = requireCustomer(auth);
       query = query.eq('customer_id', verifiedAuth.userId);
+    } else if (['admin', 'attendant'].includes(auth.role) && auth.storeId) {
+      const { data: storeOrders } = await supabaseAdmin
+        .from('orders')
+        .select('id')
+        .eq('store_id', auth.storeId);
+      const storeOrderIds = (storeOrders || []).map((o) => o.id);
+      if (storeOrderIds.length > 0) {
+        query = query.in('order_id', storeOrderIds);
+      } else {
+        return NextResponse.json({ tickets: [] });
+      }
+    } else if (auth.role === 'super_admin') {
+      if (storeIdParam && storeIdParam !== 'all') {
+        const { data: storeOrders } = await supabaseAdmin
+          .from('orders')
+          .select('id')
+          .eq('store_id', storeIdParam);
+        const storeOrderIds = (storeOrders || []).map((o) => o.id);
+        if (storeOrderIds.length > 0) {
+          query = query.in('order_id', storeOrderIds);
+        } else {
+          return NextResponse.json({ tickets: [] });
+        }
+      }
     }
-    // Attendants and admins see all tickets (no filter)
 
-    // Apply filters
-    if (status) {
+    if (status && status !== 'all') {
       query = query.eq('status', status);
     }
     if (priority) {
@@ -88,7 +116,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Order ID and subject are required' }, { status: 400 });
     }
 
-    // Verify the order belongs to the customer
     const { data: order, error: orderError } = await supabaseAdmin
       .from('orders')
       .select('id, customer_id')
@@ -103,7 +130,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    // Create support ticket
     const { data: ticket, error: ticketError } = await supabaseAdmin
       .from('support_tickets')
       .insert({

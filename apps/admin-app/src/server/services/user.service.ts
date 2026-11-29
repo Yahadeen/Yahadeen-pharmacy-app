@@ -166,7 +166,36 @@ export class UserService {
       throw new Error(`Failed to fetch customers: ${error.message}`);
     }
 
-    return data;
+    const enrichedCustomers = await Promise.all(
+      (data || []).map(async (customer) => {
+        // The routed branch lives on the customer's default address; fall back
+        // to the store of their most recent order for legacy/unrouted accounts.
+        const { data: routedAddress } = await supabaseAdmin
+          .from('addresses')
+          .select('store_id, stores(id, name, code, city)')
+          .eq('user_id', customer.id)
+          .not('store_id', 'is', null)
+          .order('is_default', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        const { data: lastOrder } = await supabaseAdmin
+          .from('orders')
+          .select('store_id, stores(id, name, code, city)')
+          .eq('customer_id', customer.id)
+          .not('store_id', 'is', null)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        return {
+          ...customer,
+          mapped_store: routedAddress?.stores || lastOrder?.stores || null,
+        };
+      })
+    );
+
+    return enrichedCustomers as any;
   }
 
   /**
@@ -175,12 +204,17 @@ export class UserService {
   static async getAttendants(filters?: {
     limit?: number;
     offset?: number;
+    store_id?: string;
   }): Promise<Profile[]> {
     let query = supabaseAdmin
       .from('users')
       .select('*')
       .eq('role', 'attendant')
       .order('created_at', { ascending: false });
+
+    if (filters?.store_id) {
+      query = query.eq('store_id', filters.store_id);
+    }
 
     if (filters?.limit) {
       query = query.limit(filters.limit);

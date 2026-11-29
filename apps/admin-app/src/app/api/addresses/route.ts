@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthContext, requireCustomer } from '@/server/auth';
 import { AddressService } from '@/server/services';
+import { supabaseAdmin } from '@/server/supabase';
 
 export async function GET(request: NextRequest) {
   try {
@@ -11,7 +12,20 @@ export async function GET(request: NextRequest) {
 
     const addresses = await AddressService.getAddresses(auth.userId);
 
-    return NextResponse.json(addresses);
+    // Join the routed branch name so screens can show "Fulfilled by …".
+    const storeIds = [...new Set(addresses.map((a) => a.store_id).filter(Boolean))] as string[];
+    const storeNames = new Map<string, string>();
+    if (storeIds.length) {
+      const { data: stores } = await supabaseAdmin
+        .from('stores')
+        .select('id, name')
+        .in('id', storeIds);
+      for (const s of stores ?? []) storeNames.set(s.id, s.name);
+    }
+
+    return NextResponse.json(
+      addresses.map((a) => ({ ...a, store_name: a.store_id ? storeNames.get(a.store_id) ?? null : null }))
+    );
   } catch (error) {
     console.error('Error fetching addresses:', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

@@ -1,0 +1,58 @@
+name: Release Mobile Apps
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'App Release Version (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+      customer_apk_url:
+        description: 'EAS Build Customer App APK Download URL'
+        required: false
+      attendant_apk_url:
+        description: 'EAS Build Attendant (Staff) App APK Download URL'
+        required: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Create GitHub Release
+        id: create_release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ github.event.inputs.version }}
+          name: Yahadeen Pharm Go Apps ${{ github.event.inputs.version }}
+          body: |
+            Official Mobile App Releases for Yahadeen Pharm Go:
+            - **Customer App**: For patients and health seekers to order medications & upload prescriptions.
+            - **Staff Attendant App**: For pharmacy counter attendants and staff to manage queue and inventory.
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download and Attach Customer APK
+        if: ${{ github.event.inputs.customer_apk_url != '' }}
+        run: |
+          curl -L "${{ github.event.inputs.customer_apk_url }}" -o yahadeen-customer-release.apk
+          gh release upload "${{ github.event.inputs.version }}" yahadeen-customer-release.apk --clobber
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download and Attach Attendant APK
+        if: ${{ github.event.inputs.attendant_apk_url != '' }}
+        run: |
+          curl -L "${{ github.event.inputs.attendant_apk_url }}" -o yahadeen-attendant-release.apk
+          gh release upload "${{ github.event.inputs.version }}" yahadeen-attendant-release.apk --clobber
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

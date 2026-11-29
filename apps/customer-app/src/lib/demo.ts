@@ -12,10 +12,12 @@ import type {
   AppNotification,
   Category,
   DeliveryQuote,
+  NearestStoreResult,
   OrderDetail,
   OrderSummary,
   ProductWithStock,
   Profile,
+  Store,
 } from '@pharmago/shared';
 
 const now = Date.now();
@@ -219,6 +221,23 @@ export const demoProfile: Profile = {
   created_at: daysAgo(120),
 };
 
+export const demoStore: Store = {
+  id: 's1',
+  name: 'Yahadeen Lekki',
+  code: 'LEK',
+  address: '12 Admiralty Way, Lekki Phase 1',
+  city: 'Lagos',
+  state: 'Lagos',
+  phone: '0700 000 0000',
+  email: 'lekki@yahadeen.ng',
+  is_active: true,
+};
+
+export const demoNearestStore: NearestStoreResult = {
+  store: demoStore,
+  address_id: 'a1',
+};
+
 export const demoAddresses: Address[] = [
   {
     id: 'a1',
@@ -232,6 +251,8 @@ export const demoAddresses: Address[] = [
     postal_code: '101233',
     country: 'Nigeria',
     is_default: true,
+    store_id: demoStore.id,
+    store_name: demoStore.name,
     created_at: daysAgo(100),
     updated_at: daysAgo(100),
   },
@@ -446,5 +467,7 @@ export function demoQuote(subtotalKobo: number): DeliveryQuote {
     fee_kobo,
     free_reason: fee_kobo === 0 ? 'Free over ₦20,000' : null,
     eta_minutes: 45,
+    store_id: demoStore.id,
+    store_name: demoStore.name,
   };
 }

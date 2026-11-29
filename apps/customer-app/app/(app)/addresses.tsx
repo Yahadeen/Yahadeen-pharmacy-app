@@ -261,6 +261,14 @@ export default function AddressesScreen() {
                     <Text style={[TYPE.caption, { color: colors.faintText }]}>
                       {address.phone}
                     </Text>
+                    {address.store_name ? (
+                      <View style={styles.storeRow}>
+                        <Feather name="home" size={11} color={colors.primary} />
+                        <Text style={[TYPE.caption, { color: colors.primary }]}>
+                          Fulfilled by {address.store_name}
+                        </Text>
+                      </View>
+                    ) : null}
                   </View>
                 </View>
 
@@ -381,7 +389,7 @@ export default function AddressesScreen() {
                   />
                   <Field
                     label="State"
-                    placeholder="Lagos"
+                    placeholder="FCT, Lagos, Rivers, etc."
                     autoCapitalize="words"
                     value={draft.state}
                     error={errors.state}
@@ -489,6 +497,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm },
+  storeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
   lines: { marginTop: 3, marginBottom: 2, lineHeight: 17 },
   cardDivider: { marginVertical: SPACE.md },
   tools: { flexDirection: 'row', alignItems: 'center', gap: SPACE.lg },

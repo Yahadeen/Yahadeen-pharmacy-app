@@ -1,6 +1,7 @@
 import { supabaseAdmin } from '../supabase';
 import { AuthContext } from '../auth';
 import { PushService } from './push.service';
+import { StoreService } from './store.service';
 import { getEmailService } from '../email/email.service';
 import { orderConfirmationTemplate } from '../email/templates/order-confirmation';
 import { orderStatusUpdateTemplate } from '../email/templates/order-status-update';
@@ -79,6 +80,7 @@ export class OrderService {
   static async getOrders(filters?: {
     customer_id?: string;
     attendant_id?: string;
+    store_id?: string;
     status?: string;
     limit?: number;
     offset?: number;
@@ -94,6 +96,10 @@ export class OrderService {
 
     if (filters?.attendant_id) {
       query = query.eq('attendant_id', filters.attendant_id);
+    }
+
+    if (filters?.store_id) {
+      query = query.eq('store_id', filters.store_id);
     }
 
     if (filters?.status) {
@@ -128,7 +134,8 @@ export class OrderService {
       .from('orders')
       .select(`
         *,
-        addresses(*)
+        addresses(*),
+        stores(*)
       `)
       .eq('id', id)
       .single();
@@ -231,12 +238,48 @@ export class OrderService {
       country: address.country,
     };
 
-    // Calculate delivery fee using the shared config
-    const { FREE_DELIVERY_THRESHOLD_KOBO, DELIVERY_BASE_FEE_KOBO, DELIVERY_PER_KM_KOBO } = await import('@pharmago/shared');
-    const distanceKm = 5; // Default 5km for now (should calculate from address coords)
+    // Calculate delivery fee using the shared config — distance is resolved
+    // once the fulfilling branch is known (see below).
+    const { FREE_DELIVERY_THRESHOLD_KOBO, DELIVERY_BASE_FEE_KOBO, DELIVERY_PER_KM_KOBO, DELIVERY_FEE_MAX_DISTANCE_KM } = await import('@pharmago/shared');
+
+    // 1. Check if the selected address already has a pre-mapped store_id
+    let assignedStoreId = (address as any).store_id || null;
+    let assignedStore = null;
+    const fullAddressString = `${address.address_line1}, ${address.city}, ${address.state}`;
+
+    if (assignedStoreId) {
+      assignedStore = await StoreService.getStoreById(assignedStoreId);
+    }
+
+    // 2. Fallback to intelligent proximity routing if needed
+    if (!assignedStore) {
+      try {
+        assignedStore = await StoreService.findNearestStore({
+          customerId: input.customer_id,
+          addressId: input.address_id,
+          fullAddress: fullAddressString,
+          city: address.city,
+          state: address.state,
+        });
+        if (assignedStore) {
+          assignedStoreId = assignedStore.id;
+        }
+      } catch (storeErr) {
+        console.warn('Failed to assign nearest store:', storeErr);
+      }
+    }
+
+    // Real distance to the fulfilling branch; intercity legs are priced to a cap.
+    const realDistanceKm = assignedStore
+      ? await StoreService.distanceToStoreKm(
+          { fullAddress: fullAddressString, city: address.city, state: address.state },
+          assignedStore
+        )
+      : null;
+    const feeDistanceKm = Math.min(realDistanceKm ?? 5, DELIVERY_FEE_MAX_DISTANCE_KM);
     let deliveryFeeKobo = 0;
     if (subtotalKobo < FREE_DELIVERY_THRESHOLD_KOBO) {
-      deliveryFeeKobo = DELIVERY_BASE_FEE_KOBO + Math.round(distanceKm * DELIVERY_PER_KM_KOBO);
+      deliveryFeeKobo = DELIVERY_BASE_FEE_KOBO + Math.round(feeDistanceKm * DELIVERY_PER_KM_KOBO);
     }
     const totalKobo = subtotalKobo + deliveryFeeKobo;
 
@@ -252,6 +295,7 @@ export class OrderService {
         address_id: input.address_id,
         notes: input.notes,
         prescription_url: input.prescription_url || null,
+        store_id: assignedStoreId,
       })
       .select()
       .single();
@@ -274,8 +318,6 @@ export class OrderService {
       throw new Error(`Failed to create order items: ${itemsError.message}`);
     }
 
-    // Note: Stock is now deducted when order status changes to 'confirmed' (not at creation)
-
     // Fetch the address for the response
     const { data: orderAddress } = await supabaseAdmin
       .from('addresses')
@@ -287,10 +329,11 @@ export class OrderService {
     try {
       await PushService.sendToRoles(['attendant', 'admin', 'super_admin'], {
         title: 'New Order Received',
-        body: `New order #${order.code} from customer`,
+        body: `New order #${order.code} routed to ${assignedStore?.name || 'Yahadeen Pharmacy'}`,
         data: {
           type: 'order_created',
           order_id: order.id,
+          store_id: assignedStoreId,
           screen: 'order/[id]',
         },
       });
@@ -300,6 +343,7 @@ export class OrderService {
 
     const createdOrderResult = {
       ...order,
+      store: assignedStore || undefined,
       items: orderItems.map((item, idx) => ({
         id: `temp-${idx}`,
         order_id: order.id,

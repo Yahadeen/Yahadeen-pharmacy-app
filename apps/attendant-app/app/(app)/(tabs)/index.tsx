@@ -13,7 +13,7 @@
  */
 import { SPACE, type OrderStatus, type StatusTone } from '@pharmago/shared';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import {
   BrandGradient,
@@ -29,7 +29,8 @@ import {
   waitedFor,
 } from '@/src/components';
 import { useAsync } from '@/src/hooks/useAsync';
-import { data } from '@/src/lib/data';
+import { DEMO_MODE, data } from '@/src/lib/data';
+import { requestPushRegistration } from '@/src/lib/push-registration';
 import { useSession } from '@/src/state/SessionProvider';
 import { useTheme } from '@/src/theme';
 
@@ -63,6 +64,42 @@ export default function Queue() {
   const queue = useAsync(async () => (await data.orders()).items, []);
   const notices = useAsync(() => data.notifications(), []);
 
+  // Ask for push notification permission and register token when reaching home screen
+  useEffect(() => {
+    let isMounted = true;
+    async function initPush() {
+      if (DEMO_MODE) return;
+      try {
+        const registration = await requestPushRegistration();
+        if (registration && isMounted) {
+          await data.registerPushToken(registration.token, registration.platform, registration.deviceInfo);
+        }
+      } catch (err) {
+        console.warn('Push registration error on home screen:', err);
+      }
+    }
+    void initPush();
+
+    let responseSub: any = null;
+    import('expo-notifications')
+      .then((Notifications) => {
+        responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+          const notificationData = response.notification.request.content.data;
+          if (notificationData?.order_id) {
+            router.push(`/(app)/order/${notificationData.order_id}`);
+          }
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      isMounted = false;
+      if (responseSub && typeof responseSub.remove === 'function') {
+        responseSub.remove();
+      }
+    };
+  }, [router]);
+
   // Coming back from an order detail should show the move that was just made.
   // A silent refresh rather than a reload, so the list never blanks to skeletons.
   const firstFocus = useRef(true);
@@ -95,7 +132,7 @@ export default function Queue() {
     <Screen scroll tabBarPadding refreshing={queue.refreshing} onRefresh={queue.refresh}>
       <ScreenHeader
         title="Queue"
-        subtitle={firstName ? `Signed in as ${firstName}` : 'Pharmacy counter'}
+        subtitle={(profile as any)?.store_name ? `Branch: ${(profile as any).store_name}` : (firstName ? `Signed in as ${firstName}` : 'Pharmacy counter')}
         right={
           <GlassIconButton
             icon="bell"

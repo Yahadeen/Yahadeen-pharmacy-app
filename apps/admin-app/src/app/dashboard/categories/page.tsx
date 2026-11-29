@@ -4,9 +4,18 @@ import { useEffect, useState } from 'react';
 import { FormModal } from '@/components/form-modal';
 import { DetailsModal } from '@/components/details-modal';
 import { toast } from 'sonner';
+import { Folder, Plus, Filter, Building2, CheckCircle2, XCircle } from 'lucide-react';
+
+interface Store {
+  id: string;
+  name: string;
+  code: string;
+}
 
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<any[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [editModalOpen, setEditModalOpen] = useState(false);
@@ -33,13 +42,33 @@ export default function CategoriesPage() {
   }, []);
 
   useEffect(() => {
-    fetchCategories();
+    fetchStores();
   }, []);
+
+  useEffect(() => {
+    fetchCategories();
+  }, [selectedStoreFilter]);
+
+  const fetchStores = async () => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      const response = await fetch('/api/admin/stores', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setStores(Array.isArray(data) ? data : []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch stores:', error);
+    }
+  };
 
   const fetchCategories = async () => {
     try {
       const token = localStorage.getItem('auth_token');
-      const response = await fetch('/api/categories', {
+      const storeQuery = selectedStoreFilter !== 'all' ? `?store_id=${selectedStoreFilter}` : '';
+      const response = await fetch(`/api/categories${storeQuery}`, {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -110,7 +139,10 @@ export default function CategoriesPage() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          store_id: selectedStoreFilter !== 'all' ? selectedStoreFilter : undefined,
+        }),
       });
 
       if (response.ok) {
@@ -220,264 +252,142 @@ export default function CategoriesPage() {
   };
 
   if (loading) {
-    return <div style={{ color: 'var(--text-muted)' }}>Loading categories...</div>;
+    return <div style={{ color: 'var(--text-muted)', padding: 24 }}>Loading categories...</div>;
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 1400, margin: '0 auto', width: '100%' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--text)', marginBottom: 4 }}>
+          <h1 style={{ fontSize: 28, fontWeight: 900, margin: '0 0 6px', color: 'var(--text)' }}>
             Categories
           </h1>
-          <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>
-            Manage product categories
+          <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: 0 }}>
+            Manage product categories and branch catalog classifications.
           </p>
         </div>
-        <button
-          onClick={() => setCreateModalOpen(true)}
-          style={{
-            padding: '10px 20px',
-            borderRadius: 8,
-            border: 'none',
-            background: 'var(--brand)',
-            color: 'white',
-            fontWeight: 600,
-            cursor: 'pointer',
-            fontSize: 14,
-          }}
-        >
-          Add Category
-        </button>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-2)', border: '1px solid var(--border)', padding: '6px 12px', borderRadius: 10 }}>
+            <Filter size={15} style={{ color: 'var(--brand)' }} />
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Store:</span>
+            <select
+              value={selectedStoreFilter}
+              onChange={(e) => setSelectedStoreFilter(e.target.value)}
+              style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 600, cursor: 'pointer', outline: 'none' }}
+            >
+              <option value="all">All Stores (Platform Overall)</option>
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.code})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            onClick={() => setCreateModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              borderRadius: 10,
+              border: 'none',
+              background: 'var(--brand)',
+              color: 'white',
+              fontWeight: 700,
+              cursor: 'pointer',
+              fontSize: 14,
+            }}
+          >
+            <Plus size={16} /> Add Category
+          </button>
+        </div>
       </div>
 
-      {isMobile ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          {categories.map((category) => (
-            <div
-              key={category.id}
-              style={{
-                padding: 16,
-                borderRadius: 12,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12 }}>
-                {category.image_url ? (
-                  <img
-                    src={category.image_url}
-                    alt={category.name}
-                    style={{ width: 48, height: 48, borderRadius: 8, objectFit: 'cover' }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      width: 48,
-                      height: 48,
-                      borderRadius: 8,
-                      background: 'var(--surface-3)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 20,
-                    }}
-                  >
-                    📦
-                  </div>
-                )}
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
-                    {category.name}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {category.slug || 'No slug'}
-                  </div>
-                </div>
-                <div
-                  style={{
-                    padding: '4px 8px',
-                    borderRadius: 4,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    background: category.is_active ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                    color: category.is_active ? '#22c55e' : '#ef4444',
-                  }}
-                >
-                  {category.is_active ? 'Active' : 'Inactive'}
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  onClick={() => openDetailsModal(category)}
-                  style={{
-                    flex: 1,
-                    padding: '8px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border)',
-                    background: 'var(--surface-2)',
-                    color: 'var(--text)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  View
-                </button>
-                <button
-                  onClick={() => openEditModal(category)}
-                  style={{
-                    flex: 1,
-                    padding: '8px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border)',
-                    background: 'var(--surface-2)',
-                    color: 'var(--text)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={() => handleDeleteCategory(category.id)}
-                  disabled={deleting === category.id}
-                  style={{
-                    flex: 1,
-                    padding: '8px',
-                    borderRadius: 6,
-                    border: '1px solid #ef4444',
-                    background: deleting === category.id ? 'rgba(239, 68, 68, 0.2)' : 'rgba(239, 68, 68, 0.1)',
-                    color: '#ef4444',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: deleting === category.id ? 'not-allowed' : 'pointer',
-                  }}
-                >
-                  {deleting === category.id ? 'Deleting...' : 'Delete'}
-                </button>
-              </div>
-            </div>
-          ))}
+      {categories.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '60px 20px', background: 'var(--surface)', borderRadius: 20, border: '1px solid var(--border)', color: 'var(--text-muted)' }}>
+          <Folder size={48} style={{ marginBottom: 12, opacity: 0.5 }} />
+          <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--text)' }}>No categories found</div>
+          <div style={{ fontSize: 14, marginTop: 4 }}>No product categories have been added for this store branch yet.</div>
         </div>
       ) : (
-        <div style={{ borderRadius: 12, border: '1px solid var(--border)', overflow: 'hidden', background: 'var(--surface-2)' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid var(--border)', background: 'var(--surface-3)' }}>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                  Image
-                </th>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                  Name
-                </th>
-                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                  Status
-                </th>
-                <th style={{ padding: '12px 16px', textAlign: 'right', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {categories.map((category) => (
-                <tr key={category.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                  <td style={{ padding: '12px 16px' }}>
-                    {category.image_url ? (
-                      <img
-                        src={category.image_url}
-                        alt={category.name}
-                        style={{ width: 40, height: 40, borderRadius: 6, objectFit: 'cover' }}
-                      />
-                    ) : (
-                      <div
-                        style={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 6,
-                          background: 'var(--surface-3)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: 16,
-                        }}
-                      >
-                        📦
-                      </div>
-                    )}
-                  </td>
-                  <td style={{ padding: '12px 16px', fontSize: 14, color: 'var(--text)' }}>
-                    {category.name}
-                  </td>
-                  <td style={{ padding: '12px 16px' }}>
-                    <span
-                      style={{
-                        padding: '4px 8px',
-                        borderRadius: 4,
-                        fontSize: 11,
-                        fontWeight: 600,
-                        background: category.is_active ? 'rgba(34, 197, 94, 0.1)' : 'rgba(239, 68, 68, 0.1)',
-                        color: category.is_active ? '#22c55e' : '#ef4444',
-                      }}
-                    >
-                      {category.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                      <button
-                        onClick={() => openDetailsModal(category)}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: '1px solid var(--border)',
-                          background: 'var(--surface-2)',
-                          color: 'var(--text)',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        View
-                      </button>
-                      <button
-                        onClick={() => openEditModal(category)}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: '1px solid var(--border)',
-                          background: 'var(--surface-2)',
-                          color: 'var(--text)',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDeleteCategory(category.id)}
-                        disabled={deleting === category.id}
-                        style={{
-                          padding: '6px 12px',
-                          borderRadius: 6,
-                          border: '1px solid #ef4444',
-                          background: deleting === category.id ? 'rgba(239, 68, 68, 0.2)' : 'rgba(239, 68, 68, 0.1)',
-                          color: '#ef4444',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          cursor: deleting === category.id ? 'not-allowed' : 'pointer',
-                        }}
-                      >
-                        {deleting === category.id ? 'Deleting...' : 'Delete'}
-                      </button>
-                    </div>
-                  </td>
+        <div style={{ borderRadius: 16, border: '1px solid var(--border)', overflow: 'hidden', background: 'var(--surface)', boxShadow: 'var(--shadow)' }}>
+          <div className="table-scroll">
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--border)', fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Image</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Name</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700 }}>Status</th>
+                  <th style={{ padding: '14px 16px', fontWeight: 700, textAlign: 'right' }}>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {categories.map((category) => (
+                  <tr key={category.id} style={{ borderBottom: '1px solid var(--border)', fontSize: 14 }}>
+                    <td style={{ padding: '12px 16px' }}>
+                      {category.image_url ? (
+                        <img
+                          src={category.image_url}
+                          alt={category.name}
+                          style={{ width: 40, height: 40, borderRadius: 8, objectFit: 'cover' }}
+                        />
+                      ) : (
+                        <div style={{ width: 40, height: 40, borderRadius: 8, background: 'var(--surface-2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16 }}>
+                          📦
+                        </div>
+                      )}
+                    </td>
+                    <td style={{ padding: '14px 16px', fontWeight: 700, color: 'var(--text)' }}>
+                      {category.name}
+                    </td>
+                    <td style={{ padding: '14px 16px' }}>
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          padding: '4px 10px',
+                          borderRadius: 20,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          background: category.is_active ? 'var(--accent-soft)' : 'rgba(239, 68, 68, 0.1)',
+                          color: category.is_active ? 'var(--accent)' : '#ef4444',
+                        }}
+                      >
+                        {category.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td style={{ padding: '14px 16px', textAlign: 'right' }}>
+                      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                        <button
+                          onClick={() => openDetailsModal(category)}
+                          style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface-2)', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
+                        >
+                          View
+                        </button>
+                        <button
+                          onClick={() => openEditModal(category)}
+                          style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface-2)', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCategory(category.id)}
+                          disabled={deleting === category.id}
+                          style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', cursor: 'pointer', fontSize: 12, fontWeight: 700 }}
+                        >
+                          {deleting === category.id ? 'Deleting...' : 'Delete'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -486,12 +396,7 @@ export default function CategoriesPage() {
         isOpen={createModalOpen}
         onClose={() => {
           setCreateModalOpen(false);
-          setFormData({
-            name: '',
-            description: '',
-            image_url: '',
-            is_active: true,
-          });
+          setFormData({ name: '', description: '', image_url: '', is_active: true });
           setImagePreview(null);
         }}
         title="Add New Category"
@@ -499,165 +404,42 @@ export default function CategoriesPage() {
       >
         <form onSubmit={handleCreateCategory} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>
               Category Name *
             </label>
             <input
               type="text"
               value={formData.name}
-              onChange={(e) => {
-                setFormData({ ...formData, name: e.target.value });
-              }}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               required
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
+              placeholder="e.g. Pain Relief"
+              style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }}
             />
           </div>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>
               Description
             </label>
             <textarea
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               rows={3}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-                resize: 'vertical',
-              }}
+              placeholder="Category overview..."
+              style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }}
             />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Category Image
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {imagePreview || formData.image_url ? (
-                <div style={{ position: 'relative', width: '100%', height: 200, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
-                  <img
-                    src={imagePreview || formData.image_url}
-                    alt="Category preview"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFormData({ ...formData, image_url: '' });
-                      setImagePreview(null);
-                    }}
-                    style={{
-                      position: 'absolute',
-                      top: 8,
-                      right: 8,
-                      padding: '6px 12px',
-                      borderRadius: 6,
-                      border: 'none',
-                      background: 'rgba(0,0,0,0.7)',
-                      color: 'white',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      fontSize: 12,
-                    }}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ) : (
-                <div style={{ width: '100%', height: 200, borderRadius: 8, border: '2px dashed var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-2)' }}>
-                  <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                    <div style={{ fontSize: 32, marginBottom: 8 }}>📷</div>
-                    <div style={{ fontSize: 14 }}>No image selected</div>
-                  </div>
-                </div>
-              )}
-              <input
-                type="file"
-                id="category-image-upload"
-                accept="image/jpeg,image/jpg,image/png,image/webp,image/gif"
-                onChange={handleImageUpload}
-                disabled={uploading}
-                style={{ display: 'none' }}
-              />
-              <label
-                htmlFor="category-image-upload"
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: uploading ? 'not-allowed' : 'pointer',
-                  textAlign: 'center',
-                  display: 'inline-block',
-                }}
-              >
-                {uploading ? 'Uploading...' : 'Upload Image'}
-              </label>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                JPEG, PNG, WebP, or GIF (max 5MB)
-              </div>
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              type="checkbox"
-              id="is-active"
-              checked={formData.is_active}
-              onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
-              style={{ width: 16, height: 16, cursor: 'pointer' }}
-            />
-            <label htmlFor="is-active" style={{ fontSize: 14, color: 'var(--text)', cursor: 'pointer' }}>
-              Active
-            </label>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 8 }}>
             <button
               type="button"
               onClick={() => setCreateModalOpen(false)}
-              disabled={creating}
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontWeight: 600,
-                cursor: creating ? 'not-allowed' : 'pointer',
-                fontSize: 14,
-              }}
+              style={{ padding: '10px 20px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, cursor: 'pointer' }}
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={creating}
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: 'none',
-                background: creating ? 'var(--border)' : 'var(--brand)',
-                color: 'white',
-                fontWeight: 600,
-                cursor: creating ? 'not-allowed' : 'pointer',
-                fontSize: 14,
-              }}
+              style={{ padding: '10px 24px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: 'white', fontWeight: 700, cursor: 'pointer' }}
             >
               {creating ? 'Creating...' : 'Create Category'}
             </button>
@@ -671,20 +453,13 @@ export default function CategoriesPage() {
         onClose={() => {
           setEditModalOpen(false);
           setSelectedCategory(null);
-          setFormData({
-            name: '',
-            description: '',
-            image_url: '',
-            is_active: true,
-          });
-          setImagePreview(null);
         }}
         title="Edit Category"
         size="md"
       >
         <form onSubmit={handleUpdateCategory} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>
               Category Name *
             </label>
             <input
@@ -692,155 +467,21 @@ export default function CategoriesPage() {
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               required
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
+              style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }}
             />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Description
-            </label>
-            <textarea
-              value={formData.description}
-              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-              rows={3}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-                resize: 'vertical',
-              }}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Category Image
-            </label>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {imagePreview || formData.image_url ? (
-                <div style={{ position: 'relative', width: '100%', height: 200, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
-                  <img
-                    src={imagePreview || formData.image_url}
-                    alt="Category preview"
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setFormData({ ...formData, image_url: '' });
-                      setImagePreview(null);
-                    }}
-                    style={{
-                      position: 'absolute',
-                      top: 8,
-                      right: 8,
-                      padding: '6px 12px',
-                      borderRadius: 6,
-                      border: 'none',
-                      background: 'rgba(0,0,0,0.7)',
-                      color: 'white',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      fontSize: 12,
-                    }}
-                  >
-                    Remove
-                  </button>
-                </div>
-              ) : (
-                <div style={{ width: '100%', height: 200, borderRadius: 8, border: '2px dashed var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--surface-2)' }}>
-                  <div style={{ textAlign: 'center', color: 'var(--text-muted)' }}>
-                    <div style={{ fontSize: 32, marginBottom: 8 }}>📷</div>
-                    <div style={{ fontSize: 14 }}>No image selected</div>
-                  </div>
-                </div>
-              )}
-              <input
-                type="file"
-                id="edit-category-image-upload"
-                accept="image/jpeg,image/jpg,image/png,image/webp,image/gif"
-                onChange={handleImageUpload}
-                disabled={uploading}
-                style={{ display: 'none' }}
-              />
-              <label
-                htmlFor="edit-category-image-upload"
-                style={{
-                  padding: '10px 16px',
-                  borderRadius: 8,
-                  border: '1px solid var(--border)',
-                  background: 'var(--surface-2)',
-                  color: 'var(--text)',
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: uploading ? 'not-allowed' : 'pointer',
-                  textAlign: 'center',
-                  display: 'inline-block',
-                }}
-              >
-                {uploading ? 'Uploading...' : 'Upload Image'}
-              </label>
-              <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
-                JPEG, PNG, WebP, or GIF (max 5MB)
-              </div>
-            </div>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input
-              type="checkbox"
-              id="edit-is-active"
-              checked={formData.is_active}
-              onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
-              style={{ width: 16, height: 16 }}
-            />
-            <label htmlFor="edit-is-active" style={{ fontSize: 14, color: 'var(--text)' }}>
-              Active
-            </label>
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 8 }}>
             <button
               type="button"
               onClick={() => setEditModalOpen(false)}
-              disabled={updating}
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontWeight: 600,
-                cursor: updating ? 'not-allowed' : 'pointer',
-                fontSize: 14,
-              }}
+              style={{ padding: '10px 20px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, cursor: 'pointer' }}
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={updating}
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: 'none',
-                background: updating ? 'var(--border)' : 'var(--brand)',
-                color: 'white',
-                fontWeight: 600,
-                cursor: updating ? 'not-allowed' : 'pointer',
-                fontSize: 14,
-              }}
+              style={{ padding: '10px 24px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: 'white', fontWeight: 700, cursor: 'pointer' }}
             >
               {updating ? 'Updating...' : 'Update Category'}
             </button>
@@ -848,59 +489,12 @@ export default function CategoriesPage() {
         </form>
       </FormModal>
 
-      {/* Category Details Modal */}
-      <DetailsModal
-        isOpen={detailsModalOpen}
-        onClose={() => {
-          setDetailsModalOpen(false);
-          setSelectedCategory(null);
-        }}
-        title="Category Details"
-        size="md"
-      >
+      {/* Details Modal */}
+      <DetailsModal isOpen={detailsModalOpen} onClose={() => setDetailsModalOpen(false)} title="Category Details" size="md">
         {selectedCategory && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {selectedCategory.image_url && (
-              <div style={{ width: '100%', height: 200, borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)' }}>
-                <img
-                  src={selectedCategory.image_url}
-                  alt={selectedCategory.name}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              </div>
-            )}
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                  Name
-                </label>
-                <div style={{ fontSize: 14, color: 'var(--text)' }}>{selectedCategory.name}</div>
-              </div>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                  Slug
-                </label>
-                <div style={{ fontSize: 14, color: 'var(--text)' }}>{selectedCategory.slug || '-'}</div>
-              </div>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                  Status
-                </label>
-                <div style={{ fontSize: 14, color: 'var(--text)' }}>
-                  {selectedCategory.is_active ? 'Active' : 'Inactive'}
-                </div>
-              </div>
-            </div>
-            {selectedCategory.description && (
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                  Description
-                </label>
-                <div style={{ fontSize: 14, color: 'var(--text)', lineHeight: 1.5 }}>
-                  {selectedCategory.description}
-                </div>
-              </div>
-            )}
+            <div><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Name</div><div style={{ fontSize: 16, fontWeight: 800 }}>{selectedCategory.name}</div></div>
+            <div><div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Description</div><div style={{ fontSize: 14 }}>{selectedCategory.description || 'No description'}</div></div>
           </div>
         )}
       </DetailsModal>

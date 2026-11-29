@@ -3,10 +3,19 @@
 import { useEffect, useState } from 'react';
 import { FormModal } from '@/components/form-modal';
 import { DetailsModal } from '@/components/details-modal';
+import { Filter, Plus, UserCog } from 'lucide-react';
+
+interface Store {
+  id: string;
+  name: string;
+  code: string;
+}
 
 export default function AttendantsPage() {
   const [attendants, setAttendants] = useState<any[]>([]);
   const [invites, setInvites] = useState<any[]>([]);
+  const [stores, setStores] = useState<Store[]>([]);
+  const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
@@ -15,12 +24,17 @@ export default function AttendantsPage() {
   const [formData, setFormData] = useState({
     email: '',
     department: '',
+    store_id: '',
   });
   const [editFormData, setEditFormData] = useState({
     email: '',
     full_name: '',
     phone: '',
+    store_id: '',
   });
+  const [inviteSuccessModalOpen, setInviteSuccessModalOpen] = useState(false);
+  const [createdInviteCode, setCreatedInviteCode] = useState('');
+  const [inviteError, setInviteError] = useState('');
   const [isMobile, setIsMobile] = useState(false);
 
   useEffect(() => {
@@ -33,23 +47,35 @@ export default function AttendantsPage() {
   useEffect(() => {
     fetchAttendants();
     fetchInvites();
-  }, []);
+    fetchStores();
+  }, [selectedStoreFilter]);
+
+  const fetchStores = async () => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      const response = await fetch('/api/admin/stores', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (response.ok) {
+        const data = await response.json();
+        setStores(Array.isArray(data) ? data : []);
+      }
+    } catch (error) {
+      console.error('Failed to fetch stores:', error);
+    }
+  };
 
   const fetchAttendants = async () => {
     try {
       const token = localStorage.getItem('auth_token');
-      const response = await fetch('/api/admin/attendants', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+      const storeQuery = selectedStoreFilter !== 'all' ? `?store_id=${selectedStoreFilter}` : '';
+      const response = await fetch(`/api/admin/attendants${storeQuery}`, {
+        headers: { Authorization: `Bearer ${token}` },
       });
-      
       if (!response.ok) {
-        console.error('Failed to fetch attendants:', response.status);
         setAttendants([]);
         return;
       }
-      
       const data = await response.json();
       setAttendants(Array.isArray(data) ? data : []);
     } catch (error) {
@@ -61,18 +87,14 @@ export default function AttendantsPage() {
   const fetchInvites = async () => {
     try {
       const token = localStorage.getItem('auth_token');
-      const response = await fetch('/api/admin/invites?role=attendant', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+      const storeQuery = selectedStoreFilter !== 'all' ? `&store_id=${selectedStoreFilter}` : '';
+      const response = await fetch(`/api/admin/invites?role=attendant${storeQuery}`, {
+        headers: { Authorization: `Bearer ${token}` },
       });
-      
       if (!response.ok) {
-        console.error('Failed to fetch invites:', response.status);
         setInvites([]);
         return;
       }
-      
       const data = await response.json();
       setInvites(Array.isArray(data) ? data : []);
     } catch (error) {
@@ -85,6 +107,7 @@ export default function AttendantsPage() {
 
   const handleCreateAttendant = async (e: React.FormEvent) => {
     e.preventDefault();
+    setInviteError('');
     try {
       const token = localStorage.getItem('auth_token');
       const response = await fetch('/api/admin/invites', {
@@ -98,16 +121,53 @@ export default function AttendantsPage() {
       if (response.ok) {
         const data = await response.json();
         setCreateModalOpen(false);
-        setFormData({ email: '', department: '' });
-        alert(`Invite created successfully! Invite code: ${data.invite_code}`);
+        setFormData({ email: '', department: '', store_id: '' });
+        setCreatedInviteCode(data.invite_code);
+        setInviteSuccessModalOpen(true);
         fetchInvites();
       } else {
-        alert('Failed to create invite');
+        const errData = await response.json().catch(() => ({}));
+        setInviteError(errData.error || 'Failed to create attendant invite');
       }
     } catch (error) {
       console.error('Failed to create invite:', error);
-      alert('Failed to create invite');
+      setInviteError('Failed to create attendant invite');
     }
+  };
+
+  const toggleAttendantStatus = async (attendantId: string, currentStatus: boolean) => {
+    try {
+      const token = localStorage.getItem('auth_token');
+      const response = await fetch(`/api/admin/attendants/${attendantId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ is_active: !currentStatus }),
+      });
+      if (response.ok) {
+        fetchAttendants();
+      }
+    } catch (error) {
+      console.error('Failed to toggle attendant status:', error);
+    }
+  };
+
+  const openDetailsModal = (attendant: any) => {
+    setSelectedAttendant(attendant);
+    setDetailsModalOpen(true);
+  };
+
+  const openEditModal = (attendant: any) => {
+    setSelectedAttendant(attendant);
+    setEditFormData({
+      email: attendant.email,
+      full_name: attendant.full_name || '',
+      phone: attendant.phone || '',
+      store_id: attendant.store_id || '',
+    });
+    setEditModalOpen(true);
   };
 
   const handleUpdateAttendant = async (e: React.FormEvent) => {
@@ -125,7 +185,6 @@ export default function AttendantsPage() {
       if (response.ok) {
         setEditModalOpen(false);
         setSelectedAttendant(null);
-        setEditFormData({ email: '', full_name: '', phone: '' });
         fetchAttendants();
       }
     } catch (error) {
@@ -133,610 +192,205 @@ export default function AttendantsPage() {
     }
   };
 
-  const openEditModal = (attendant: any) => {
-    setSelectedAttendant(attendant);
-    setEditFormData({
-      email: attendant.email,
-      full_name: attendant.full_name || '',
-      phone: attendant.phone || '',
-    });
-    setEditModalOpen(true);
-  };
-
-  const openDetailsModal = (attendant: any) => {
-    setSelectedAttendant(attendant);
-    setDetailsModalOpen(true);
-  };
-
   if (loading) {
-    return <div style={{ color: 'var(--text-muted)' }}>Loading attendants...</div>;
+    return <div style={{ color: 'var(--text-muted)', padding: 24 }}>Loading attendants...</div>;
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 1400, margin: '0 auto', width: '100%' }}>
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
         <div>
-          <h1 style={{ fontSize: 28, fontWeight: 800, margin: '0 0 8px', color: 'var(--text)' }}>
-            Attendants
+          <h1 style={{ fontSize: 28, fontWeight: 900, margin: '0 0 6px', color: 'var(--text)' }}>
+            Pharmacy Attendants
           </h1>
           <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: 0 }}>
-            Manage pharmacy staff accounts
+            Manage counter staff, order queue handlers, and branch assignments.
           </p>
         </div>
-        <button
-          onClick={() => setCreateModalOpen(true)}
-          style={{
-            padding: '10px 20px',
-            borderRadius: 8,
-            border: 'none',
-            background: 'var(--brand)',
-            color: 'white',
-            fontWeight: 600,
-            cursor: 'pointer',
-            fontSize: 14,
-          }}
-        >
-          Add Attendant
-        </button>
-      </div>
 
-      {/* Mobile Card View */}
-      {isMobile && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {attendants.map((attendant) => (
-            <div
-              key={attendant.id}
-              style={{
-                background: 'var(--surface)',
-                border: '1px solid var(--border)',
-                borderRadius: 12,
-                padding: 16,
-              }}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+          {/* Store Filter */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-2)', border: '1px solid var(--border)', padding: '6px 12px', borderRadius: 10 }}>
+            <Filter size={15} style={{ color: 'var(--brand)' }} />
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Branch:</span>
+            <select
+              value={selectedStoreFilter}
+              onChange={(e) => setSelectedStoreFilter(e.target.value)}
+              style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 600, cursor: 'pointer', outline: 'none' }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
-                <div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)', marginBottom: 4 }}>
-                    {attendant.full_name || 'Not set'}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {attendant.email}
-                  </div>
-                </div>
-                <span
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    fontSize: 11,
-                    fontWeight: 600,
-                    background: attendant.is_active ? 'var(--accent-soft)' : 'rgba(239, 68, 68, 0.1)',
-                    color: attendant.is_active ? 'var(--accent)' : '#ef4444',
-                  }}
-                >
-                  {attendant.is_active ? 'Active' : 'Inactive'}
-                </span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>Phone</div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
-                    {attendant.phone || '-'}
-                  </div>
-                </div>
-                <div>
-                  <div style={{ fontSize: 10, color: 'var(--text-muted)', marginBottom: 2 }}>Department</div>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>
-                    {attendant.department || '-'}
-                  </div>
-                </div>
-              </div>
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button
-                  onClick={() => openDetailsModal(attendant)}
-                  style={{
-                    flex: 1,
-                    padding: '8px 12px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border)',
-                    background: 'var(--surface-2)',
-                    color: 'var(--text)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  View
-                </button>
-                <button
-                  onClick={() => openEditModal(attendant)}
-                  style={{
-                    flex: 1,
-                    padding: '8px 12px',
-                    borderRadius: 6,
-                    border: '1px solid var(--border)',
-                    background: 'var(--surface-2)',
-                    color: 'var(--text)',
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                  }}
-                >
-                  Edit
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Desktop Table View */}
-      {!isMobile && (
-        <div
-          style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: 16,
-            overflow: 'hidden',
-          }}
-        >
-          <div className="table-scroll">
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Name
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Email
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Phone
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Department
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Status
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Joined
-                  </th>
-                  <th style={{ padding: '14px 16px', textAlign: 'right', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {attendants.map((attendant) => (
-                  <tr key={attendant.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text)', fontWeight: 600 }}>
-                      {attendant.full_name || 'Not set'}
-                    </td>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text-muted)' }}>
-                      {attendant.email}
-                    </td>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text)' }}>
-                      {attendant.phone || '-'}
-                    </td>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text)' }}>
-                      {attendant.department || '-'}
-                    </td>
-                    <td style={{ padding: '14px 16px' }}>
-                      <span
-                        style={{
-                          padding: '4px 10px',
-                          borderRadius: 999,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          background: attendant.is_active ? 'var(--accent-soft)' : 'rgba(239, 68, 68, 0.1)',
-                          color: attendant.is_active ? 'var(--accent)' : '#ef4444',
-                        }}
-                      >
-                        {attendant.is_active ? 'Active' : 'Inactive'}
-                      </span>
-                    </td>
-                    <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text-muted)' }}>
-                      {new Date(attendant.created_at).toLocaleDateString()}
-                    </td>
-                    <td style={{ padding: '14px 16px', textAlign: 'right' }}>
-                      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                        <button
-                          onClick={() => openDetailsModal(attendant)}
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: 6,
-                            border: '1px solid var(--border)',
-                            background: 'var(--surface-2)',
-                            color: 'var(--text)',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          View
-                        </button>
-                        <button
-                          onClick={() => openEditModal(attendant)}
-                          style={{
-                            padding: '6px 12px',
-                            borderRadius: 6,
-                            border: '1px solid var(--border)',
-                            background: 'var(--surface-2)',
-                            color: 'var(--text)',
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Edit
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+              <option value="all">All Store Branches</option>
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.code})
+                </option>
+              ))}
+            </select>
           </div>
+
+          <button
+            onClick={() => {
+              setFormData({ email: '', department: '', store_id: selectedStoreFilter !== 'all' ? selectedStoreFilter : '' });
+              setCreateModalOpen(true);
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              padding: '10px 18px',
+              borderRadius: 10,
+              border: 'none',
+              background: 'var(--brand)',
+              color: 'white',
+              fontWeight: 700,
+              cursor: 'pointer',
+              fontSize: 14,
+            }}
+          >
+            <Plus size={16} /> Invite Attendant
+          </button>
         </div>
-      )}
+      </div>
 
       {/* Pending Invites Section */}
       {invites.length > 0 && (
-        <div style={{ marginTop: 32 }}>
-          <h2 style={{ fontSize: 20, fontWeight: 700, margin: '0 0 16px', color: 'var(--text)' }}>
-            Pending Invites ({invites.length})
+        <div style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 16, padding: 20 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 800, margin: '0 0 12px', color: 'var(--text)' }}>
+            Pending Attendant Invites ({invites.length})
           </h2>
-          <div
-            style={{
-              background: 'var(--surface)',
-              border: '1px solid var(--border)',
-              borderRadius: 16,
-              overflow: 'hidden',
-            }}
-          >
-            <div className="table-scroll">
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid var(--border)' }}>
-                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                      Invite Code
-                    </th>
-                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                      Email
-                    </th>
-                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                      Department
-                    </th>
-                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                      Status
-                    </th>
-                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                      Expires
-                    </th>
-                    <th style={{ padding: '14px 16px', textAlign: 'left', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)' }}>
-                      Created
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {invites.map((invite) => (
-                    <tr key={invite.id} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text)', fontWeight: 600 }}>
-                        {invite.code}
-                      </td>
-                      <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text-muted)' }}>
-                        {invite.email}
-                      </td>
-                      <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text)' }}>
-                        {invite.department || '-'}
-                      </td>
-                      <td style={{ padding: '14px 16px' }}>
-                        <span
-                          style={{
-                            padding: '4px 10px',
-                            borderRadius: 999,
-                            fontSize: 11,
-                            fontWeight: 600,
-                            background: invite.is_used ? 'rgba(239, 68, 68, 0.1)' : 'var(--accent-soft)',
-                            color: invite.is_used ? '#ef4444' : 'var(--accent)',
-                          }}
-                        >
-                          {invite.is_used ? 'Used' : 'Pending'}
-                        </span>
-                      </td>
-                      <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text-muted)' }}>
-                        {new Date(invite.expires_at).toLocaleDateString()}
-                      </td>
-                      <td style={{ padding: '14px 16px', fontSize: 14, color: 'var(--text-muted)' }}>
-                        {new Date(invite.created_at).toLocaleDateString()}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 12 }}>
+            {invites.map((invite) => {
+              const storeName = stores.find((s) => s.id === invite.store_id)?.name || 'General';
+              return (
+                <div key={invite.id} style={{ padding: 14, background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>{invite.email}</div>
+                  <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Store Branch: <span style={{ fontWeight: 700, color: 'var(--brand)' }}>{storeName}</span></div>
+                  <div style={{ fontSize: 11, color: 'var(--text-dim)' }}>Code: {invite.code}</div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Create Attendant Modal */}
-      <FormModal
-        isOpen={createModalOpen}
-        onClose={() => {
-          setCreateModalOpen(false);
-          setFormData({ email: '', department: '' });
-        }}
-        title="Invite New Attendant"
-        size="sm"
-      >
-        <form onSubmit={handleCreateAttendant} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Email *
-            </label>
-            <input
-              type="email"
-              value={formData.email}
-              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              required
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
-            />
+      {/* Attendants Table */}
+      <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 16, padding: 24, boxShadow: 'var(--shadow)' }}>
+        <h2 style={{ fontSize: 18, fontWeight: 800, margin: '0 0 16px', color: 'var(--text)' }}>
+          Active Counter Attendants ({attendants.length})
+        </h2>
+
+        {attendants.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
+            No attendants found for this branch selection.
           </div>
+        ) : (
+          <div className="table-scroll">
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid var(--border)', fontSize: 12, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>
+                  <th style={{ padding: '12px', fontWeight: 700 }}>Attendant Name</th>
+                  <th style={{ padding: '12px', fontWeight: 700 }}>Email</th>
+                  <th style={{ padding: '12px', fontWeight: 700 }}>Assigned Branch</th>
+                  <th style={{ padding: '12px', fontWeight: 700 }}>Status</th>
+                  <th style={{ padding: '12px', fontWeight: 700, textAlign: 'right' }}>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {attendants.map((attendant) => {
+                  const assignedStore = stores.find((s) => s.id === attendant.store_id);
+                  return (
+                    <tr key={attendant.id} style={{ borderBottom: '1px solid var(--border)', fontSize: 14 }}>
+                      <td style={{ padding: '14px 12px', fontWeight: 700, color: 'var(--text)' }}>
+                        {attendant.full_name || 'Not Set'}
+                      </td>
+                      <td style={{ padding: '14px 12px', color: 'var(--text-muted)' }}>{attendant.email}</td>
+                      <td style={{ padding: '14px 12px', color: 'var(--brand)', fontWeight: 700 }}>
+                        {assignedStore ? `${assignedStore.name} (${assignedStore.code})` : 'Unassigned Branch'}
+                      </td>
+                      <td style={{ padding: '14px 12px' }}>
+                        <span style={{ padding: '4px 8px', borderRadius: 12, fontSize: 11, fontWeight: 700, background: attendant.is_active ? 'var(--accent-soft)' : 'var(--surface-2)', color: attendant.is_active ? 'var(--accent)' : 'var(--text-muted)' }}>
+                          {attendant.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td style={{ padding: '14px 12px', textAlign: 'right' }}>
+                        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                          <button onClick={() => openDetailsModal(attendant)} style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface-2)', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>View</button>
+                          <button onClick={() => openEditModal(attendant)} style={{ padding: '6px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface-2)', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>Edit</button>
+                          <button onClick={() => toggleAttendantStatus(attendant.id, attendant.is_active)} style={{ padding: '6px 12px', borderRadius: 6, border: 'none', background: attendant.is_active ? 'rgba(239,68,68,0.1)' : 'var(--brand-soft)', color: attendant.is_active ? '#ef4444' : 'var(--brand)', cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>
+                            {attendant.is_active ? 'Disable' : 'Enable'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Invite Modal */}
+      <FormModal isOpen={createModalOpen} onClose={() => setCreateModalOpen(false)} title="Invite Counter Attendant" size="md">
+        <form onSubmit={handleCreateAttendant} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {inviteError && <div style={{ padding: 10, borderRadius: 8, background: 'rgba(239,68,68,0.1)', color: '#ef4444', fontSize: 13, fontWeight: 600 }}>{inviteError}</div>}
+
           <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Department
-            </label>
-            <select
-              value={formData.department}
-              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
-            >
-              <option value="">Select a department</option>
-              <option value="Pharmacy">Pharmacy</option>
-              <option value="Inventory">Inventory</option>
-              <option value="Sales">Sales</option>
-              <option value="Management">Management</option>
-              <option value="Customer Service">Customer Service</option>
-              <option value="Logistics">Logistics</option>
-              <option value="Quality Control">Quality Control</option>
-              <option value="Executive">Executive</option>
-              <option value="Operations">Operations</option>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Email Address *</label>
+            <input type="email" required value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value })} placeholder="attendant@yahadeen.ng" style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} />
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, color: 'var(--text)', marginBottom: 6 }}>Assign Store Branch *</label>
+            <select required value={formData.store_id} onChange={(e) => setFormData({ ...formData, store_id: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }}>
+              <option value="">-- Select Store Branch --</option>
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
+              ))}
             </select>
           </div>
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 8 }}>
-            An invite code will be generated and sent to the email address. The recipient can use this code to register their account.
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 8 }}>
-            <button
-              type="button"
-              onClick={() => setCreateModalOpen(false)}
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontWeight: 600,
-                cursor: 'pointer',
-                fontSize: 14,
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: 'none',
-                background: 'var(--brand)',
-                color: 'white',
-                fontWeight: 600,
-                cursor: 'pointer',
-                fontSize: 14,
-              }}
-            >
-              Send Invite
-            </button>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 12 }}>
+            <button type="button" onClick={() => setCreateModalOpen(false)} style={{ padding: '10px 20px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, cursor: 'pointer', fontSize: 14 }}>Cancel</button>
+            <button type="submit" style={{ padding: '10px 24px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: 'white', fontWeight: 700, cursor: 'pointer', fontSize: 14 }}>Send Invite</button>
           </div>
         </form>
       </FormModal>
 
-      {/* Edit Attendant Modal */}
-      <FormModal
-        isOpen={editModalOpen}
-        onClose={() => {
-          setEditModalOpen(false);
-          setSelectedAttendant(null);
-          setEditFormData({ email: '', full_name: '', phone: '' });
-        }}
-        title="Edit Attendant"
-        size="md"
-      >
-        <form onSubmit={handleUpdateAttendant} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Full Name *
-            </label>
-            <input
-              type="text"
-              value={editFormData.full_name}
-              onChange={(e) => setEditFormData({ ...editFormData, full_name: e.target.value })}
-              required
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
-            />
+      {/* Success Modal */}
+      <FormModal isOpen={inviteSuccessModalOpen} onClose={() => setInviteSuccessModalOpen(false)} title="Attendant Invitation Sent" size="sm">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: 0, lineHeight: 1.5 }}>
+            The invitation email has been sent successfully. Share this invite code with the attendant for app sign-up:
+          </p>
+          <div style={{ padding: 16, borderRadius: 12, background: 'var(--surface-2)', border: '1px solid var(--border)', textAlign: 'center' }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-dim)', marginBottom: 4 }}>INVITE CODE</div>
+            <div style={{ fontSize: 24, fontWeight: 900, color: 'var(--brand)', letterSpacing: 2 }}>{createdInviteCode}</div>
           </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Email *
-            </label>
-            <input
-              type="email"
-              value={editFormData.email}
-              onChange={(e) => setEditFormData({ ...editFormData, email: e.target.value })}
-              required
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>
-              Phone
-            </label>
-            <input
-              type="tel"
-              value={editFormData.phone}
-              onChange={(e) => setEditFormData({ ...editFormData, phone: e.target.value })}
-              style={{
-                width: '100%',
-                padding: '10px 14px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontSize: 14,
-                outline: 'none',
-              }}
-            />
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 8 }}>
-            <button
-              type="button"
-              onClick={() => setEditModalOpen(false)}
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: '1px solid var(--border)',
-                background: 'var(--surface-2)',
-                color: 'var(--text)',
-                fontWeight: 600,
-                cursor: 'pointer',
-                fontSize: 14,
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              style={{
-                padding: '10px 20px',
-                borderRadius: 8,
-                border: 'none',
-                background: 'var(--brand)',
-                color: 'white',
-                fontWeight: 600,
-                cursor: 'pointer',
-                fontSize: 14,
-              }}
-            >
-              Update Attendant
-            </button>
-          </div>
-        </form>
+          <button type="button" onClick={() => { navigator.clipboard.writeText(createdInviteCode); alert('Invite code copied!'); }} style={{ padding: '10px 16px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, cursor: 'pointer', fontSize: 14 }}>
+            Copy Code
+          </button>
+        </div>
       </FormModal>
 
-      {/* Attendant Details Modal */}
-      <DetailsModal
-        isOpen={detailsModalOpen}
-        onClose={() => {
-          setDetailsModalOpen(false);
-          setSelectedAttendant(null);
-        }}
-        title="Attendant Details"
-        size="md"
-      >
+      {/* View Modal */}
+      <DetailsModal isOpen={detailsModalOpen} onClose={() => { setDetailsModalOpen(false); setSelectedAttendant(null); }} title="Attendant Details" size="md">
         {selectedAttendant && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                Full Name
-              </label>
-              <div style={{ fontSize: 14, color: 'var(--text)' }}>{selectedAttendant.full_name || 'Not set'}</div>
-            </div>
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                Email
-              </label>
-              <div style={{ fontSize: 14, color: 'var(--text)' }}>{selectedAttendant.email}</div>
-            </div>
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                Phone
-              </label>
-              <div style={{ fontSize: 14, color: 'var(--text)' }}>{selectedAttendant.phone || '-'}</div>
-            </div>
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                Department
-              </label>
-              <div style={{ fontSize: 14, color: 'var(--text)' }}>{selectedAttendant.department || '-'}</div>
-            </div>
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                Status
-              </label>
-              <span
-                style={{
-                  padding: '4px 10px',
-                  borderRadius: 999,
-                  fontSize: 11,
-                  fontWeight: 600,
-                  background: selectedAttendant.is_active ? 'var(--accent-soft)' : 'rgba(239, 68, 68, 0.1)',
-                  color: selectedAttendant.is_active ? 'var(--accent)' : '#ef4444',
-                }}
-              >
-                {selectedAttendant.is_active ? 'Active' : 'Inactive'}
-              </span>
-            </div>
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                Joined Date
-              </label>
-              <div style={{ fontSize: 14, color: 'var(--text)' }}>{new Date(selectedAttendant.created_at).toLocaleString()}</div>
-            </div>
-            <div>
-              <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 4, display: 'block' }}>
-                Last Updated
-              </label>
-              <div style={{ fontSize: 14, color: 'var(--text)' }}>{new Date(selectedAttendant.updated_at).toLocaleString()}</div>
-            </div>
+            <div><div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>Full Name</div><div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{selectedAttendant.full_name || 'Not set'}</div></div>
+            <div><div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>Email</div><div style={{ fontSize: 14, color: 'var(--text)' }}>{selectedAttendant.email}</div></div>
           </div>
         )}
       </DetailsModal>
+
+      {/* Edit Modal */}
+      <FormModal isOpen={editModalOpen} onClose={() => { setEditModalOpen(false); setSelectedAttendant(null); }} title="Edit Attendant" size="md">
+        <form onSubmit={handleUpdateAttendant} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div><label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>Full Name *</label><input type="text" required value={editFormData.full_name} onChange={(e) => setEditFormData({ ...editFormData, full_name: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }} /></div>
+          <div><label style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', marginBottom: 6 }}>Assign Store Branch</label><select value={editFormData.store_id} onChange={(e) => setEditFormData({ ...editFormData, store_id: e.target.value })} style={{ width: '100%', padding: '10px 14px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontSize: 14 }}><option value="">-- Unassigned --</option>{stores.map((s) => (<option key={s.id} value={s.id}>{s.name} ({s.code})</option>))}</select></div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 12, marginTop: 8 }}><button type="button" onClick={() => setEditModalOpen(false)} style={{ padding: '10px 20px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)', fontWeight: 600, cursor: 'pointer', fontSize: 14 }}>Cancel</button><button type="submit" style={{ padding: '10px 20px', borderRadius: 8, border: 'none', background: 'var(--brand)', color: 'white', fontWeight: 600, cursor: 'pointer', fontSize: 14 }}>Update Attendant</button></div>
+        </form>
+      </FormModal>
     </div>
   );
 }
