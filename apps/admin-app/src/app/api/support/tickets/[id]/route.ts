@@ -17,11 +17,21 @@ export async function GET(
       .from('support_tickets')
       .select(`
         *,
+        stores:store_id (
+          id,
+          name,
+          code
+        ),
         orders:order_id (
           id,
           code,
           total_kobo,
-          status
+          status,
+          store_id,
+          stores (
+            name,
+            code
+          )
         ),
         customer:customer_id (
           id,
@@ -76,7 +86,6 @@ export async function PATCH(
     const body = await request.json();
     const { status, priority, attendant_id } = body;
 
-    // Only admins and attendants can update tickets
     if (auth.role === 'customer') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }

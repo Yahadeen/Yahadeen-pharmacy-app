@@ -396,6 +396,12 @@ export default function SupportChatPage({ params }: { params: Promise<{ id: stri
               Customer: {ticket.customer.full_name}
             </p>
           )}
+          {((ticket as any)?.stores || (ticket?.orders as any)?.stores) && (
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 6, padding: '4px 10px', borderRadius: 8, background: 'var(--brand-soft)', color: 'var(--brand)', fontSize: 12, fontWeight: 700 }}>
+              <span>🏥 Pharmacy Branch:</span>
+              <span>{((ticket as any)?.stores || (ticket?.orders as any)?.stores)?.name} ({((ticket as any)?.stores || (ticket?.orders as any)?.stores)?.code})</span>
+            </div>
+          )}
         </div>
         {ticket?.order_id && (
           <button

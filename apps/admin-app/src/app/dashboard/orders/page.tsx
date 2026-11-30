@@ -9,6 +9,7 @@ export default function OrdersPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [stores, setStores] = useState<any[]>([]);
   const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all');
+  const [userRole, setUserRole] = useState<string>('admin');
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [detailsModalOpen, setDetailsModalOpen] = useState(false);
@@ -37,11 +38,17 @@ export default function OrdersPage() {
   const fetchStores = async () => {
     try {
       const token = localStorage.getItem('auth_token');
-      const response = await fetch('/api/admin/stores', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (response.ok) {
-        const data = await response.json();
+      if (!token) return;
+      const [storesRes, meRes] = await Promise.all([
+        fetch('/api/admin/stores', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/me', { headers: { Authorization: `Bearer ${token}` } }),
+      ]);
+      if (meRes.ok) {
+        const me = await meRes.json();
+        setUserRole(me.role || 'admin');
+      }
+      if (storesRes.ok) {
+        const data = await storesRes.json();
         setStores(Array.isArray(data) ? data : []);
       }
     } catch (e) {
@@ -184,29 +191,31 @@ export default function OrdersPage() {
           flexWrap: 'wrap',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <label style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted)' }}>Store Branch:</label>
-          <select
-            value={selectedStoreFilter}
-            onChange={(e) => setSelectedStoreFilter(e.target.value)}
-            style={{
-              padding: '8px 12px',
-              borderRadius: 8,
-              border: '1px solid var(--border)',
-              background: 'var(--surface-2)',
-              color: 'var(--text)',
-              fontSize: 14,
-              outline: 'none',
-            }}
-          >
-            <option value="all">All Stores (Platform Overall)</option>
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.code})
-              </option>
-            ))}
-          </select>
-        </div>
+        {userRole === 'super_admin' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <label style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted)' }}>Store Branch:</label>
+            <select
+              value={selectedStoreFilter}
+              onChange={(e) => setSelectedStoreFilter(e.target.value)}
+              style={{
+                padding: '8px 12px',
+                borderRadius: 8,
+                border: '1px solid var(--border)',
+                background: 'var(--surface-2)',
+                color: 'var(--text)',
+                fontSize: 14,
+                outline: 'none',
+              }}
+            >
+              <option value="all">All Stores (Platform Overall)</option>
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.code})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <label style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-muted)' }}>Status:</label>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthContext, requireCustomer } from '@/server/auth';
 import { supabaseAdmin } from '@/server/supabase';
+import { StoreService } from '@/server/services';
 
 export async function GET(request: NextRequest) {
   try {
@@ -19,6 +20,11 @@ export async function GET(request: NextRequest) {
       .from('support_tickets')
       .select(`
         *,
+        stores:store_id (
+          id,
+          name,
+          code
+        ),
         orders:order_id (
           code,
           total_kobo,
@@ -50,34 +56,14 @@ export async function GET(request: NextRequest) {
       `)
       .order('created_at', { ascending: false });
 
-    // Filter by user role & store scoping
+    // Role & Store Scoping
     if (auth.role === 'customer') {
       const verifiedAuth = requireCustomer(auth);
       query = query.eq('customer_id', verifiedAuth.userId);
     } else if (['admin', 'attendant'].includes(auth.role) && auth.storeId) {
-      const { data: storeOrders } = await supabaseAdmin
-        .from('orders')
-        .select('id')
-        .eq('store_id', auth.storeId);
-      const storeOrderIds = (storeOrders || []).map((o) => o.id);
-      if (storeOrderIds.length > 0) {
-        query = query.in('order_id', storeOrderIds);
-      } else {
-        return NextResponse.json({ tickets: [] });
-      }
-    } else if (auth.role === 'super_admin') {
-      if (storeIdParam && storeIdParam !== 'all') {
-        const { data: storeOrders } = await supabaseAdmin
-          .from('orders')
-          .select('id')
-          .eq('store_id', storeIdParam);
-        const storeOrderIds = (storeOrders || []).map((o) => o.id);
-        if (storeOrderIds.length > 0) {
-          query = query.in('order_id', storeOrderIds);
-        } else {
-          return NextResponse.json({ tickets: [] });
-        }
-      }
+      query = query.eq('store_id', auth.storeId);
+    } else if (auth.role === 'super_admin' && storeIdParam && storeIdParam !== 'all') {
+      query = query.eq('store_id', storeIdParam);
     }
 
     if (status && status !== 'all') {
@@ -110,35 +96,57 @@ export async function POST(request: NextRequest) {
     const verifiedAuth = requireCustomer(auth);
 
     const body = await request.json();
-    const { order_id, subject, category, description, priority } = body;
+    const { order_id, subject, category, description, priority, store_id } = body;
 
-    if (!order_id || !subject) {
-      return NextResponse.json({ error: 'Order ID and subject are required' }, { status: 400 });
+    if (!subject) {
+      return NextResponse.json({ error: 'Subject is required' }, { status: 400 });
     }
 
-    const { data: order, error: orderError } = await supabaseAdmin
-      .from('orders')
-      .select('id, customer_id')
-      .eq('id', order_id)
-      .single();
+    // Determine target store branch for this ticket
+    let targetStoreId = store_id || null;
 
-    if (orderError || !order) {
-      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    if (!targetStoreId && order_id) {
+      const { data: order } = await supabaseAdmin
+        .from('orders')
+        .select('store_id')
+        .eq('id', order_id)
+        .single();
+      if (order?.store_id) targetStoreId = order.store_id;
     }
 
-    if (order.customer_id !== verifiedAuth.userId) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!targetStoreId) {
+      // Lookup customer's default address store_id
+      const { data: defaultAddress } = await supabaseAdmin
+        .from('addresses')
+        .select('store_id')
+        .eq('user_id', verifiedAuth.userId)
+        .eq('is_default', true)
+        .maybeSingle();
+
+      if (defaultAddress?.store_id) {
+        targetStoreId = defaultAddress.store_id;
+      } else {
+        // Fallback to flagship store
+        const stores = await StoreService.getStores();
+        if (stores.length > 0) targetStoreId = stores[0].id;
+      }
     }
+
+    // Generate readable ticket number
+    const ticketNumber = `TKT-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const { data: ticket, error: ticketError } = await supabaseAdmin
       .from('support_tickets')
       .insert({
-        order_id,
+        ticket_number: ticketNumber,
+        order_id: order_id || null,
         customer_id: verifiedAuth.userId,
+        store_id: targetStoreId,
         subject,
-        category: category || 'order_issue',
-        description,
+        category: category || 'general_chat',
+        description: description || subject,
         priority: priority || 'medium',
+        status: 'open',
       })
       .select()
       .single();
@@ -146,6 +154,22 @@ export async function POST(request: NextRequest) {
     if (ticketError) {
       console.error('Error creating support ticket:', ticketError);
       return NextResponse.json({ error: 'Failed to create support ticket' }, { status: 500 });
+    }
+
+    // Automatically insert the initial message into support_messages
+    if (ticket && (description || subject)) {
+      try {
+        await supabaseAdmin.rpc('insert_support_message_bypass_triggers', {
+          p_ticket_id: ticket.id,
+          p_sender_id: verifiedAuth.userId,
+          p_sender_role: 'customer',
+          p_message: description || subject,
+          p_attachment_url: null,
+          p_is_internal: false,
+        });
+      } catch (msgErr) {
+        console.warn('Failed to insert initial support message via RPC:', msgErr);
+      }
     }
 
     return NextResponse.json({ ticket }, { status: 201 });

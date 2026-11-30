@@ -16,8 +16,14 @@ export async function GET(request: NextRequest) {
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (storeIdFilter) {
-      query = query.or(`store_id.eq.${storeIdFilter},store_id.is.null`);
+    if (verifiedAuth.role === 'super_admin') {
+      if (storeIdFilter) {
+        query = query.eq('store_id', storeIdFilter);
+      }
+    } else {
+      if (verifiedAuth.storeId) {
+        query = query.eq('store_id', verifiedAuth.storeId);
+      }
     }
 
     const { data: deliveryFees, error } = await query;

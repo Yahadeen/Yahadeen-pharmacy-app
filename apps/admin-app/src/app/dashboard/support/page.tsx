@@ -16,6 +16,7 @@ export default function SupportPage() {
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [stores, setStores] = useState<Store[]>([]);
   const [selectedStoreFilter, setSelectedStoreFilter] = useState<string>('all');
+  const [userRole, setUserRole] = useState<string>('admin');
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'open' | 'in_progress' | 'resolved' | 'closed'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -39,11 +40,17 @@ export default function SupportPage() {
   const fetchStores = async () => {
     try {
       const token = localStorage.getItem('auth_token');
-      const response = await fetch('/api/admin/stores', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (response.ok) {
-        const data = await response.json();
+      if (!token) return;
+      const [storesRes, meRes] = await Promise.all([
+        fetch('/api/admin/stores', { headers: { Authorization: `Bearer ${token}` } }),
+        fetch('/api/me', { headers: { Authorization: `Bearer ${token}` } }),
+      ]);
+      if (meRes.ok) {
+        const me = await meRes.json();
+        setUserRole(me.role || 'admin');
+      }
+      if (storesRes.ok) {
+        const data = await storesRes.json();
         setStores(Array.isArray(data) ? data : []);
       }
     } catch (e) {
@@ -111,22 +118,24 @@ export default function SupportPage() {
           alignItems: 'center',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-2)', border: '1px solid var(--border)', padding: '6px 12px', borderRadius: 10 }}>
-          <Filter size={15} style={{ color: 'var(--brand)' }} />
-          <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Store:</span>
-          <select
-            value={selectedStoreFilter}
-            onChange={(e) => setSelectedStoreFilter(e.target.value)}
-            style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 600, cursor: 'pointer', outline: 'none' }}
-          >
-            <option value="all">All Stores (Platform Overall)</option>
-            {stores.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.code})
-              </option>
-            ))}
-          </select>
-        </div>
+        {userRole === 'super_admin' && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, background: 'var(--surface-2)', border: '1px solid var(--border)', padding: '6px 12px', borderRadius: 10 }}>
+            <Filter size={15} style={{ color: 'var(--brand)' }} />
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--text)' }}>Store:</span>
+            <select
+              value={selectedStoreFilter}
+              onChange={(e) => setSelectedStoreFilter(e.target.value)}
+              style={{ background: 'transparent', border: 'none', color: 'var(--text)', fontSize: 13, fontWeight: 600, cursor: 'pointer', outline: 'none' }}
+            >
+              <option value="all">All Stores (Platform Overall)</option>
+              {stores.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.code})
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <input
           type="text"
