@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthContext, requireAdmin } from '@/server/auth';
-import { ProductService } from '@/server/services';
+import { ProductService, StoreService } from '@/server/services';
 
 export async function GET(
   request: NextRequest,
@@ -8,11 +8,27 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const auth = await getAuthContext(request);
+    const auth = await getAuthContext(request).catch(() => null);
     const product = await ProductService.getProductById(id);
 
     if (!product) {
       return NextResponse.json({ error: 'Product not found' }, { status: 404 });
+    }
+
+    // Store scoping: customers only see products mapped to their routed
+    // branch; store-scoped staff see shared products plus their own exclusives.
+    if (auth?.role === 'customer') {
+      const storeId = await StoreService.resolveStoreForCustomer(auth.userId);
+      if (!storeId || (product as any).store_id !== storeId) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
+    } else if (
+      (auth?.role === 'attendant' || auth?.role === 'admin') &&
+      auth.storeId &&
+      (product as any).store_id &&
+      (product as any).store_id !== auth.storeId
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     return NextResponse.json(product);

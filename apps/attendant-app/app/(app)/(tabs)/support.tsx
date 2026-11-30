@@ -33,7 +33,9 @@ export default function SupportTabScreen() {
         <View style={[styles.priorityBadge, { backgroundColor: SUPPORT_TICKET_PRIORITY_COLORS[item.priority] }]}>
           <Text style={styles.priorityText}>{SUPPORT_TICKET_PRIORITY_LABELS[item.priority]}</Text>
         </View>
-        <Text style={[styles.orderText, { color: colors.mutedText }]}>Order #{item.orders?.code}</Text>
+        {item.orders?.code ? (
+          <Text style={[styles.orderText, { color: colors.mutedText }]}>Order #{item.orders.code}</Text>
+        ) : null}
       </View>
 
       <View style={styles.customerInfo}>

@@ -6,9 +6,10 @@ import * as ImagePicker from 'expo-image-picker';
 import { File } from 'expo-file-system';
 import { useToast } from '@/src/state/ToastProvider';
 import { supabase } from '@/src/lib/supabase';
-import { SPACE, SUPPORT_TICKET_STATUS_LABELS, SUPPORT_TICKET_STATUS_COLORS, SENDER_ROLE_LABELS, type SupportTicket, type SupportMessage } from '@pharmago/shared';
+import { SPACE, RADIUS, SUPPORT_TICKET_STATUS_LABELS, SUPPORT_TICKET_STATUS_COLORS, SENDER_ROLE_LABELS, type SupportTicket, type SupportMessage } from '@pharmago/shared';
 import { useTheme } from '@/src/theme';
 import { Screen, ScreenHeader } from '@/src/components';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
 
@@ -17,6 +18,7 @@ export default function SupportChatScreen() {
   const { id } = useLocalSearchParams();
   const toast = useToast();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [ticket, setTicket] = useState<SupportTicket | null>(null);
   const [messages, setMessages] = useState<SupportMessage[]>([]);
   const [messageText, setMessageText] = useState('');
@@ -41,13 +43,22 @@ export default function SupportChatScreen() {
       setCurrentUserId(user?.id || null);
     });
 
-    loadTicket();
-    loadMessages();
-    subscribeToMessages();
-    requestPermissions();
+    async function init() {
+      const t = await loadTicket();
+      await loadMessages(t);
+      subscribeToMessages();
+      requestPermissions();
+    }
+    void init();
 
     return () => {
-      supabase.channel(`support_messages:${id}`).unsubscribe();
+      try {
+        const channelName = `support_messages:${id}`;
+        const existing = supabase.getChannels().find((c: any) => c._topic === channelName || c.topic === `realtime:${channelName}`);
+        if (existing) {
+          supabase.removeChannel(existing);
+        }
+      } catch (e) {}
     };
   }, [id]);
 
@@ -163,16 +174,19 @@ export default function SupportChatScreen() {
 
       if (response.ok) {
         setTicket(data.ticket);
+        return data.ticket;
       } else {
         toast.error('Failed to load ticket');
+        return null;
       }
     } catch (error) {
       console.error('Error loading ticket:', error);
       toast.error('Failed to load ticket');
+      return null;
     }
   };
 
-  const loadMessages = async () => {
+  const loadMessages = async (t?: SupportTicket | null) => {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const token = session?.access_token;
@@ -187,7 +201,21 @@ export default function SupportChatScreen() {
       const data = await response.json();
 
       if (response.ok) {
-        setMessages(data.messages || []);
+        let loadedMsgs = data.messages || [];
+        const activeTicket = t || ticket;
+        if (loadedMsgs.length === 0 && activeTicket?.description) {
+          loadedMsgs = [{
+            id: 'initial-desc',
+            ticket_id: id as string,
+            sender_id: activeTicket.customer_id || '',
+            sender_role: 'customer',
+            message: activeTicket.description,
+            created_at: activeTicket.created_at,
+            attachment_url: null,
+            is_internal: false,
+          } as SupportMessage];
+        }
+        setMessages(loadedMsgs);
         // Scroll to end after messages are loaded
         setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 300);
       }
@@ -198,46 +226,57 @@ export default function SupportChatScreen() {
     }
   };
 
-  const subscribeToMessages = () => {
-    const channel = supabase
-      .channel(`support_messages:${id}`)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'support_messages',
-          filter: `ticket_id=eq.${id}`,
-        },
-        (payload) => {
-          const newMessage = payload.new as SupportMessage;
-          // Check if message already exists to avoid duplicates
-          // Also check if it's our own optimistic message to avoid duplication
-          setMessages((prev) => {
-            const isDuplicate = prev.some(m => m.id === newMessage.id);
-            const isOurOptimistic = prev.some(m => m.id.startsWith('temp-') && m.sender_id === currentUserId);
-            
-            if (isDuplicate) {
-              return prev;
-            }
-            
-            // If this is a real message and we have a matching optimistic message, replace it
-            if (isOurOptimistic && newMessage.sender_id === currentUserId) {
-              const optimisticIndex = prev.findIndex(m => m.id.startsWith('temp-'));
-              if (optimisticIndex >= 0) {
-                const updated = [...prev];
-                updated[optimisticIndex] = newMessage;
-                return updated;
+  const subscribeToMessages = async () => {
+    try {
+      const channelName = `support_messages:${id}`;
+      const existingChannels = supabase.getChannels();
+      const existing = existingChannels.find((c: any) => c.topic === `realtime:${channelName}` || c._topic === channelName);
+      if (existing) {
+        await supabase.removeChannel(existing);
+      }
+
+      supabase
+        .channel(channelName)
+        .on(
+          'postgres_changes',
+          {
+            event: 'INSERT',
+            schema: 'public',
+            table: 'support_messages',
+            filter: `ticket_id=eq.${id}`,
+          },
+          (payload) => {
+            const newMessage = payload.new as SupportMessage;
+            setMessages((prev) => {
+              const isDuplicate = prev.some(m => m.id === newMessage.id);
+              const isOurOptimistic = prev.some(m => m.id.startsWith('temp-') && m.sender_id === currentUserId);
+
+              if (isDuplicate) {
+                return prev;
               }
-            }
-            
-            // Otherwise add the new message
-            return [...prev, newMessage];
-          });
-          setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
-        }
-      )
-      .subscribe();
+
+              if (isOurOptimistic && newMessage.sender_id === currentUserId) {
+                const optimisticIndex = prev.findIndex(m => m.id.startsWith('temp-'));
+                if (optimisticIndex >= 0) {
+                  const updated = [...prev];
+                  updated[optimisticIndex] = newMessage;
+                  return updated;
+                }
+              }
+
+              return [...prev, newMessage];
+            });
+            setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+          }
+        )
+        .subscribe((status, err) => {
+          if (err) {
+            console.warn('Realtime subscription warning:', err);
+          }
+        });
+    } catch (err) {
+      console.warn('Failed to subscribe to support messages realtime:', err);
+    }
   };
 
   const sendMessage = async () => {
@@ -398,8 +437,8 @@ export default function SupportChatScreen() {
     <Screen>
       <View style={styles.gutter}>
         <ScreenHeader
-          title={ticket?.ticket_number || 'Support Chat'}
-          subtitle={ticket?.subject}
+          title={ticket?.subject || ticket?.ticket_number || 'Support Chat'}
+          subtitle={ticket?.order_id ? `Order #${(ticket.orders as any)?.code || 'Ref'}` : 'Direct Pharmacy Chat'}
           onBack={() => router.back()}
           right={
             ticket?.order_id && (
@@ -409,6 +448,15 @@ export default function SupportChatScreen() {
             )
           }
         />
+        {/* Pharmacy Branch in Receipt Banner */}
+        {(((ticket as any)?.stores) || ((ticket?.orders as any)?.stores)) && (
+          <View style={[styles.storeReceiptBanner, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <Feather name="map-pin" size={14} color={colors.primary} />
+            <Text style={[styles.storeReceiptText, { color: colors.text }]}>
+              Fulfilling Branch: <Text style={{ fontWeight: '700', color: colors.primary }}>{(((ticket as any)?.stores) || ((ticket?.orders as any)?.stores))?.name} ({(((ticket as any)?.stores) || ((ticket?.orders as any)?.stores))?.code})</Text>
+            </Text>
+          </View>
+        )}
         <View style={[styles.statusRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
           <View style={[styles.statusBadge, { backgroundColor: SUPPORT_TICKET_STATUS_COLORS[ticket?.status || 'open'] }]}>
             <Text style={styles.statusText}>{SUPPORT_TICKET_STATUS_LABELS[ticket?.status || 'open']}</Text>
@@ -442,7 +490,7 @@ export default function SupportChatScreen() {
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
-        style={[styles.inputWrapper, { backgroundColor: colors.surface, borderTopColor: colors.border }]}
+        style={[styles.inputWrapper, { backgroundColor: colors.surface, borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, 12) }]}
       >
         {selectedImages.length > 0 && (
           <View style={[styles.imagePreviewContainer, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
@@ -919,5 +967,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.5)',
     borderRadius: 20,
     padding: 10,
+  },
+  storeReceiptBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.sm,
+    paddingHorizontal: SPACE.md,
+    paddingVertical: SPACE.sm,
+    borderRadius: RADIUS.md,
+    borderWidth: 1,
+    marginBottom: SPACE.sm,
+  },
+  storeReceiptText: {
+    fontSize: 12.5,
   },
 });

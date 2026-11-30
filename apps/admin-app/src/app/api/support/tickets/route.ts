@@ -156,19 +156,42 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Failed to create support ticket' }, { status: 500 });
     }
 
-    // Automatically insert the initial message into support_messages
+    // Save the opening message so it appears as the first chat message.
+    // The RPC is the only writer; on failure we verify nothing was actually
+    // inserted (RPC errors can be ambiguous) before retrying once via a
+    // direct insert, so a message can never be duplicated.
     if (ticket && (description || subject)) {
-      try {
-        await supabaseAdmin.rpc('insert_support_message_bypass_triggers', {
-          p_ticket_id: ticket.id,
-          p_sender_id: verifiedAuth.userId,
-          p_sender_role: 'customer',
-          p_message: description || subject,
-          p_attachment_url: null,
-          p_is_internal: false,
-        });
-      } catch (msgErr) {
-        console.warn('Failed to insert initial support message via RPC:', msgErr);
+      const openingMessage = description || subject;
+      const { error: rpcError } = await supabaseAdmin.rpc('insert_support_message_bypass_triggers', {
+        p_ticket_id: ticket.id,
+        p_sender_id: verifiedAuth.userId,
+        p_sender_role: 'customer',
+        p_message: openingMessage,
+        p_attachment_url: null,
+        p_is_internal: false,
+      });
+
+      if (rpcError) {
+        console.warn('Initial support message RPC failed:', rpcError);
+        const { count } = await supabaseAdmin
+          .from('support_messages')
+          .select('id', { count: 'exact', head: true })
+          .eq('ticket_id', ticket.id);
+
+        if (!count) {
+          const { error: insertError } = await supabaseAdmin
+            .from('support_messages')
+            .insert({
+              ticket_id: ticket.id,
+              sender_id: verifiedAuth.userId,
+              sender_role: 'customer',
+              message: openingMessage,
+              is_internal: false,
+            });
+          if (insertError) {
+            console.error('Failed to insert initial support message:', insertError);
+          }
+        }
       }
     }
 

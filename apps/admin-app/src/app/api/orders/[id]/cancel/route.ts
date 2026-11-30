@@ -25,6 +25,7 @@ export async function POST(
     return NextResponse.json(order);
   } catch (error: any) {
     console.error('Error cancelling order:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+    const status = error.message === 'Forbidden' ? 403 : 500;
+    return NextResponse.json({ error: error.message || 'Internal server error' }, { status });
   }
 }

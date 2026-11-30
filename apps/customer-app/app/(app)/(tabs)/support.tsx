@@ -22,58 +22,70 @@ export default function SupportTabScreen() {
     setTimeout(() => setRefreshing(false), 1000);
   };
 
-  const renderTicket = (ticket: SupportTicket) => (
-    <Pressable
-      key={ticket.id}
-      accessibilityRole="button"
-      accessibilityLabel={`View ticket ${ticket.ticket_number}`}
-      onPress={() => router.push(`/support/${ticket.id}`)}
-      style={({ pressed }) => [
-        styles.ticketCard,
-        { 
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        },
-        pressed && styles.pressed,
-      ]}
-    >
-      <View style={styles.ticketHeader}>
-        <Text style={[styles.ticketNumber, { color: colors.text }]}>
-          #{ticket.ticket_number}
-        </Text>
-        <View style={[styles.statusBadge, { backgroundColor: SUPPORT_TICKET_STATUS_COLORS[ticket.status] }]}>
-          <Text style={styles.statusText}>
-            {SUPPORT_TICKET_STATUS_LABELS[ticket.status]}
+  const renderTicket = (ticket: SupportTicket & { stores?: { name: string; code: string } }) => {
+    const storeInfo = (ticket as any).stores || (ticket.orders as any)?.stores;
+    return (
+      <Pressable
+        key={ticket.id}
+        accessibilityRole="button"
+        accessibilityLabel={`View ticket ${ticket.ticket_number}`}
+        onPress={() => router.push(`/support/${ticket.id}`)}
+        style={({ pressed }) => [
+          styles.ticketCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+          },
+          pressed && styles.pressed,
+        ]}
+      >
+        <View style={styles.ticketHeader}>
+          <Text style={[styles.ticketNumber, { color: colors.text }]}>
+            #{ticket.ticket_number}
           </Text>
+          <View style={[styles.statusBadge, { backgroundColor: SUPPORT_TICKET_STATUS_COLORS[ticket.status] }]}>
+            <Text style={styles.statusText}>
+              {SUPPORT_TICKET_STATUS_LABELS[ticket.status]}
+            </Text>
+          </View>
         </View>
-      </View>
 
-      <Text style={[styles.subject, { color: colors.text }]} numberOfLines={2}>
-        {ticket.subject}
-      </Text>
-
-      <View style={styles.ticketMeta}>
-        <View style={[styles.priorityBadge, { backgroundColor: SUPPORT_TICKET_PRIORITY_COLORS[ticket.priority] }]}>
-          <Text style={styles.priorityText}>
-            {SUPPORT_TICKET_PRIORITY_LABELS[ticket.priority]}
-          </Text>
-        </View>
-        {ticket.orders?.code && (
-          <Text style={[styles.orderText, { color: colors.mutedText }]}>
-            Order #{ticket.orders.code}
-          </Text>
+        {storeInfo && (
+          <View style={[styles.storeBadge, { backgroundColor: colors.primarySoft }]}>
+            <Feather name="map-pin" size={12} color={colors.primary} />
+            <Text style={[styles.storeBadgeText, { color: colors.primary }]}>
+              {storeInfo.name} ({storeInfo.code})
+            </Text>
+          </View>
         )}
-      </View>
 
-      <Text style={[styles.dateText, { color: colors.faintText }]}>
-        {new Date(ticket.created_at).toLocaleDateString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric'
-        })}
-      </Text>
-    </Pressable>
-  );
+        <Text style={[styles.subject, { color: colors.text }]} numberOfLines={2}>
+          {ticket.subject}
+        </Text>
+
+        <View style={styles.ticketMeta}>
+          <View style={[styles.priorityBadge, { backgroundColor: SUPPORT_TICKET_PRIORITY_COLORS[ticket.priority] }]}>
+            <Text style={styles.priorityText}>
+              {SUPPORT_TICKET_PRIORITY_LABELS[ticket.priority]}
+            </Text>
+          </View>
+          {ticket.orders?.code && (
+            <Text style={[styles.orderText, { color: colors.mutedText }]}>
+              Order #{ticket.orders.code}
+            </Text>
+          )}
+        </View>
+
+        <Text style={[styles.dateText, { color: colors.faintText }]}>
+          {new Date(ticket.created_at).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric'
+          })}
+        </Text>
+      </Pressable>
+    );
+  };
 
   if (loading) {
     return (
@@ -128,7 +140,7 @@ export default function SupportTabScreen() {
               No support tickets
             </Text>
             <Text style={[TYPE.body, styles.emptyMessage, { color: colors.mutedText }]}>
-              Tap 'Get Help' on any order to create a ticket
+              Tap 'Get Help' on any order or use Direct Pharmacy Chat to start an inquiry
             </Text>
           </View>
         ) : (
@@ -234,6 +246,20 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.3,
+  },
+  storeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: SPACE.sm + 2,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+    alignSelf: 'flex-start',
+    marginBottom: SPACE.sm,
+  },
+  storeBadgeText: {
+    fontSize: 11.5,
+    fontWeight: '700',
   },
   subject: {
     fontSize: 16,

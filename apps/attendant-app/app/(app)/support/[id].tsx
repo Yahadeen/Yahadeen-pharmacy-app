@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, StyleSheet, Text, TextInput, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, Modal, ScrollView, Image, Dimensions } from 'react-native';
+import { View, StyleSheet, Text, TextInput, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, Modal, ScrollView, Image, Dimensions, Linking } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
@@ -34,6 +34,7 @@ export default function SupportChatScreen() {
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [attachmentPreviewVisible, setAttachmentPreviewVisible] = useState(false);
   const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState<string | null>(null);
+  const [customerModalVisible, setCustomerModalVisible] = useState(false);
   const flatListRef = useRef<FlatList>(null);
 
   useEffect(() => {
@@ -466,12 +467,19 @@ export default function SupportChatScreen() {
           }
         />
         {ticket?.customer && (
-          <View style={[styles.customerInfo, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-            <Feather name="user" size={14} color={colors.mutedText} />
-            <Text style={[styles.customerName, { color: colors.mutedText }]}>
-              Customer: {ticket.customer.full_name}
-            </Text>
-          </View>
+          <TouchableOpacity
+            style={[styles.customerInfo, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            onPress={() => setCustomerModalVisible(true)}
+            activeOpacity={0.7}
+          >
+            <View style={styles.customerInfoLeft}>
+              <Feather name="user" size={14} color={colors.mutedText} />
+              <Text style={[styles.customerName, { color: colors.mutedText }]}>
+                Customer: {ticket.customer.full_name}
+              </Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={colors.faintText} />
+          </TouchableOpacity>
         )}
       </View>
 
@@ -517,7 +525,9 @@ export default function SupportChatScreen() {
       </View>
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        // Android uses adjustResize (see AndroidManifest), so the window already
+        // shrinks for the keyboard — a KAV behavior here would double-adjust.
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
         style={[styles.inputWrapper, { backgroundColor: colors.surface, borderTopColor: colors.border }]}
       >
@@ -592,7 +602,7 @@ export default function SupportChatScreen() {
         onRequestClose={() => setOrderModalVisible(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface, paddingBottom: Math.max(insets.bottom, 12) }]}>
             <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.modalTitle, { color: colors.text }]}>Order Details</Text>
               <TouchableOpacity onPress={() => setOrderModalVisible(false)} style={styles.modalCloseButton}>
@@ -716,6 +726,60 @@ export default function SupportChatScreen() {
           </TouchableOpacity>
         </TouchableOpacity>
       </Modal>
+
+      <Modal
+        visible={customerModalVisible}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setCustomerModalVisible(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={[styles.modalContent, { backgroundColor: colors.surface, paddingBottom: Math.max(insets.bottom, 12) }]}>
+            <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.modalTitle, { color: colors.text }]}>Customer Contact</Text>
+              <TouchableOpacity onPress={() => setCustomerModalVisible(false)} style={styles.modalCloseButton}>
+                <Feather name="x" size={24} color={colors.mutedText} />
+              </TouchableOpacity>
+            </View>
+            {ticket?.customer && (
+              <ScrollView style={styles.modalBody}>
+                <View style={styles.contactRow}>
+                  <Feather name="user" size={16} color={colors.mutedText} />
+                  <Text style={[styles.contactValue, { color: colors.text }]}>
+                    {ticket.customer.full_name || 'Customer'}
+                  </Text>
+                </View>
+                {ticket.customer.phone ? (
+                  <TouchableOpacity
+                    style={[styles.contactRow, styles.contactAction]}
+                    onPress={() => Linking.openURL(`tel:${ticket.customer!.phone}`)}
+                  >
+                    <Feather name="phone" size={16} color={colors.primary} />
+                    <Text style={[styles.contactValue, { color: colors.primary }]}>
+                      {ticket.customer.phone}
+                    </Text>
+                    <Text style={[styles.contactHint, { color: colors.faintText }]}>Tap to call</Text>
+                  </TouchableOpacity>
+                ) : null}
+                <View style={styles.contactRow}>
+                  <Feather name="mail" size={16} color={colors.mutedText} />
+                  <Text style={[styles.contactValue, { color: colors.text }]}>
+                    {ticket.customer.email}
+                  </Text>
+                </View>
+                {ticket.orders?.code ? (
+                  <View style={styles.contactRow}>
+                    <Feather name="package" size={16} color={colors.mutedText} />
+                    <Text style={[styles.contactValue, { color: colors.text }]}>
+                      Order {ticket.orders.code}
+                    </Text>
+                  </View>
+                ) : null}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -738,14 +802,41 @@ const styles = StyleSheet.create({
   customerInfo: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     padding: 8,
     marginTop: 8,
     borderRadius: 12,
     borderWidth: 1,
   },
+  customerInfoLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
   customerName: {
     fontSize: 13,
     marginLeft: 8,
+    flexShrink: 1,
+  },
+  contactRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 10,
+  },
+  contactAction: {
+    borderRadius: 10,
+    paddingHorizontal: 8,
+    marginHorizontal: -8,
+  },
+  contactValue: {
+    fontSize: 15,
+    fontWeight: '500',
+    flexShrink: 1,
+  },
+  contactHint: {
+    fontSize: 12,
+    marginLeft: 'auto',
   },
   statusActions: {
     padding: 16,

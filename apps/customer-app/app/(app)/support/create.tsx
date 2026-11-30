@@ -1,19 +1,20 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, StyleSheet, Text, TextInput, TouchableOpacity, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Feather } from '@expo/vector-icons';
 import { useToast } from '@/src/state/ToastProvider';
 import { supabase } from '@/src/lib/supabase';
-import { SUPPORT_TICKET_CATEGORY_LABELS, type SupportTicketCategory } from '@pharmago/shared';
+import { type SupportTicketCategory } from '@pharmago/shared';
 import { useTheme } from '@/src/theme';
 import { Screen, ScreenHeader } from '@/src/components';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const CATEGORIES: { value: SupportTicketCategory; label: string }[] = [
-  { value: 'order_issue', label: 'Order Issue' },
-  { value: 'payment_issue', label: 'Payment Issue' },
-  { value: 'delivery_issue', label: 'Delivery Issue' },
-  { value: 'product_issue', label: 'Product Issue' },
-  { value: 'other', label: 'Other' },
+const CATEGORIES: { value: string; label: string }[] = [
+  { value: 'general_chat', label: 'Pharmacy Chat & Advice' },
+  { value: 'product_issue', label: 'Medicine Availability' },
+  { value: 'order_issue', label: 'Order Inquiry' },
+  { value: 'delivery_issue', label: 'Delivery Query' },
+  { value: 'other', label: 'General Inquiry' },
 ];
 
 export default function CreateSupportTicketScreen() {
@@ -21,19 +22,15 @@ export default function CreateSupportTicketScreen() {
   const { orderId } = useLocalSearchParams();
   const toast = useToast();
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const [subject, setSubject] = useState('');
-  const [category, setCategory] = useState<SupportTicketCategory>('order_issue');
+  const [category, setCategory] = useState<string>('general_chat');
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async () => {
     if (!subject.trim()) {
-      toast.error('Please enter a subject');
-      return;
-    }
-
-    if (!orderId) {
-      toast.error('Order ID is required');
+      toast.error('Please enter a subject or message');
       return;
     }
 
@@ -49,24 +46,28 @@ export default function CreateSupportTicketScreen() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
-          order_id: orderId,
+          order_id: orderId || null,
           subject: subject.trim(),
           category,
-          description: description.trim() || null,
+          description: description.trim() || subject.trim(),
         }),
       });
 
       const data = await response.json();
 
       if (response.ok) {
-        toast.show('Support ticket created successfully');
-        router.replace('/(app)/support');
+        toast.show('Message sent to pharmacy branch successfully');
+        if (data.ticket?.id) {
+          router.replace(`/(app)/support/${data.ticket.id}`);
+        } else {
+          router.replace('/(app)/support');
+        }
       } else {
-        toast.error(data.error || 'Failed to create support ticket');
+        toast.error(data.error || 'Failed to send message');
       }
     } catch (error) {
       console.error('Error creating ticket:', error);
-      toast.error('Failed to create support ticket');
+      toast.error('Failed to send message');
     } finally {
       setLoading(false);
     }
@@ -76,74 +77,95 @@ export default function CreateSupportTicketScreen() {
     <Screen scroll>
       <View style={styles.gutter}>
         <ScreenHeader
-          title="Get Help"
-          subtitle="Create a support ticket"
+          title="Direct Pharmacy Chat"
+          subtitle="Message your assigned Yahadeen Pharmacy branch"
           onBack={() => router.back()}
         />
       </View>
 
-      <View style={styles.scrollContent}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Category</Text>
-          <View style={styles.categoriesContainer}>
-            {CATEGORIES.map((cat) => (
-              <TouchableOpacity
-                key={cat.value}
-                style={[styles.categoryButton, category === cat.value ? { backgroundColor: colors.primary, borderColor: colors.primary } : { backgroundColor: colors.surface, borderColor: colors.border }]}
-                onPress={() => setCategory(cat.value)}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 24, 32) }]}
+      >
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Category</Text>
+        <View style={styles.categoriesContainer}>
+          {CATEGORIES.map((cat) => (
+            <TouchableOpacity
+              key={cat.value}
+              style={[
+                styles.categoryButton,
+                category === cat.value
+                  ? { backgroundColor: colors.primary, borderColor: colors.primary }
+                  : { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+              onPress={() => setCategory(cat.value)}
+            >
+              <Text
+                style={[
+                  styles.categoryText,
+                  category === cat.value ? { color: colors.onPrimary } : { color: colors.text },
+                ]}
               >
-                <Text style={[styles.categoryText, category === cat.value ? { color: colors.onPrimary } : { color: colors.text }]}>
-                  {cat.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+                {cat.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
 
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Subject</Text>
-          <TextInput
-            style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
-            placeholder="Brief description of your issue"
-            placeholderTextColor={colors.faintText}
-            value={subject}
-            onChangeText={setSubject}
-            maxLength={100}
-          />
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Subject / Topic</Text>
+        <TextInput
+          style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
+          placeholder="e.g. Inquiring about Amoxil 500mg availability"
+          placeholderTextColor={colors.faintText}
+          value={subject}
+          onChangeText={setSubject}
+          maxLength={100}
+        />
 
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>Description (Optional)</Text>
-          <TextInput
-            style={[styles.input, styles.textArea, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
-            placeholder="Provide more details about your issue..."
-            placeholderTextColor={colors.faintText}
-            value={description}
-            onChangeText={setDescription}
-            multiline
-            numberOfLines={5}
-            maxLength={1000}
-            textAlignVertical="top"
-          />
+        <Text style={[styles.sectionTitle, { color: colors.text }]}>Message Details</Text>
+        <TextInput
+          style={[
+            styles.input,
+            styles.textArea,
+            { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text },
+          ]}
+          placeholder="Describe what you need or ask your questions here..."
+          placeholderTextColor={colors.faintText}
+          value={description}
+          onChangeText={setDescription}
+          multiline
+          numberOfLines={5}
+          maxLength={1000}
+          textAlignVertical="top"
+        />
 
-          <TouchableOpacity
-            style={[styles.submitButton, { backgroundColor: colors.primary }, (!subject.trim() || loading) && styles.submitButtonDisabled]}
-            onPress={handleSubmit}
-            disabled={!subject.trim() || loading}
-          >
-            {loading ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Text style={styles.submitButtonText}>Submit Ticket</Text>
-            )}
-          </TouchableOpacity>
-      </View>
+        <TouchableOpacity
+          style={[
+            styles.submitButton,
+            { backgroundColor: colors.primary },
+            (!subject.trim() || loading) && styles.submitButtonDisabled,
+          ]}
+          onPress={handleSubmit}
+          disabled={!subject.trim() || loading}
+        >
+          {loading ? (
+            <ActivityIndicator size="small" color="#fff" />
+          ) : (
+            <Text style={styles.submitButtonText}>Send Message to Pharmacy</Text>
+          )}
+        </TouchableOpacity>
+      </KeyboardAvoidingView>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   gutter: { paddingHorizontal: 20, paddingTop: 8 },
-  scrollContent: { paddingBottom: 24 },
+  scrollContent: { paddingHorizontal: 20 },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 12,
+    fontSize: 15,
+    fontWeight: '700',
+    marginBottom: 8,
     marginTop: 16,
   },
   categoriesContainer: {
@@ -152,22 +174,23 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   categoryButton: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 20,
     borderWidth: 1,
   },
   categoryText: {
-    fontSize: 14,
+    fontSize: 13,
+    fontWeight: '600',
   },
   input: {
     borderRadius: 12,
-    padding: 16,
-    fontSize: 15,
+    padding: 14,
+    fontSize: 14,
     borderWidth: 1,
   },
   textArea: {
-    height: 120,
+    height: 110,
   },
   submitButton: {
     borderRadius: 12,
@@ -180,7 +203,7 @@ const styles = StyleSheet.create({
   },
   submitButtonText: {
     color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '700',
   },
 });

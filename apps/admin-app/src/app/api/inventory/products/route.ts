@@ -41,6 +41,12 @@ export async function GET(request: NextRequest) {
       .eq('is_active', true)
       .order('stock_quantity', { ascending: true }); // Sort by stock ascending (lowest first)
 
+    // Store-scoped staff see the shared catalogue plus their own branch's
+    // exclusive products — never another store's mapped items.
+    if ((auth.role === 'attendant' || auth.role === 'admin') && auth.storeId) {
+      query = query.or(`store_id.is.null,store_id.eq.${auth.storeId}`);
+    }
+
     // Apply search filter
     if (search) {
       query = query.or(`name.ilike.%${search}%,generic_name.ilike.%${search}%,brand.ilike.%${search}%`);

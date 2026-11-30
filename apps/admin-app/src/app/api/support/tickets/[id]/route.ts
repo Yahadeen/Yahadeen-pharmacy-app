@@ -65,6 +65,14 @@ export async function GET(
     if (auth.role === 'customer' && ticket.customer_id !== auth.userId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
+    // Store-scoped staff can only open tickets routed to their branch.
+    if (
+      (auth.role === 'attendant' || auth.role === 'admin') &&
+      auth.storeId &&
+      ticket.store_id !== auth.storeId
+    ) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     return NextResponse.json({ ticket });
   } catch (error: any) {
@@ -88,6 +96,18 @@ export async function PATCH(
 
     if (auth.role === 'customer') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    // Store-scoped staff can only update tickets routed to their branch.
+    if (auth.storeId) {
+      const { data: ticket } = await supabaseAdmin
+        .from('support_tickets')
+        .select('store_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (ticket && ticket.store_id !== auth.storeId) {
+        return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      }
     }
 
     const updateData: any = {};

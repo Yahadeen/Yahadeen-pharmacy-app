@@ -371,9 +371,20 @@ export class OrderService {
     // Get current order status before updating to check for stock restoration
     const { data: currentOrder } = await supabaseAdmin
       .from('orders')
-      .select('status')
+      .select('status, store_id')
       .eq('id', id)
       .single();
+
+    // Store-scoped staff can only touch orders routed to their own branch —
+    // prevents cross-store mix-ups when an attendant has a deep link or stale id.
+    if (
+      (auth.role === 'attendant' || auth.role === 'admin') &&
+      auth.storeId &&
+      currentOrder &&
+      currentOrder.store_id !== auth.storeId
+    ) {
+      throw new Error('Forbidden');
+    }
 
     const updates: any = {
       status: input.status,

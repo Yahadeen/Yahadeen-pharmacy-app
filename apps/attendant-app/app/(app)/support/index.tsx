@@ -65,7 +65,9 @@ export default function SupportScreen() {
         <View style={[styles.priorityBadge, { backgroundColor: SUPPORT_TICKET_PRIORITY_COLORS[item.priority] }]}>
           <Text style={styles.priorityText}>{SUPPORT_TICKET_PRIORITY_LABELS[item.priority]}</Text>
         </View>
-        <Text style={[styles.orderText, { color: colors.mutedText }]}>Order #{item.orders?.code}</Text>
+        {item.orders?.code ? (
+          <Text style={[styles.orderText, { color: colors.mutedText }]}>Order #{item.orders.code}</Text>
+        ) : null}
       </View>
 
       <View style={styles.customerInfo}>
@@ -155,7 +157,9 @@ export default function SupportScreen() {
                     <View style={[styles.priorityBadge, { backgroundColor: SUPPORT_TICKET_PRIORITY_COLORS[ticket.priority] }]}>
                       <Text style={styles.priorityText}>{SUPPORT_TICKET_PRIORITY_LABELS[ticket.priority]}</Text>
                     </View>
-                    <Text style={[styles.orderText, { color: colors.mutedText }]}>Order #{ticket.orders?.code}</Text>
+                    {ticket.orders?.code ? (
+                      <Text style={[styles.orderText, { color: colors.mutedText }]}>Order #{ticket.orders.code}</Text>
+                    ) : null}
                   </View>
 
                   <View style={styles.customerInfo}>

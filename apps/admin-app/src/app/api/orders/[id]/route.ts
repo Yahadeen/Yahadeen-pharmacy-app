@@ -19,8 +19,16 @@ export async function GET(
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
-    // Check access: customer can only see own orders, staff can see all
+    // Check access: customer can only see own orders; store-scoped staff can
+    // only see orders routed to their branch.
     if (auth.role === 'customer' && order.customer_id !== auth.userId) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    if (
+      (auth.role === 'attendant' || auth.role === 'admin') &&
+      auth.storeId &&
+      (order as any).store_id !== auth.storeId
+    ) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

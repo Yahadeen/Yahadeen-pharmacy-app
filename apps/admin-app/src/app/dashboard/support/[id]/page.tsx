@@ -21,6 +21,7 @@ export default function SupportChatPage({ params }: { params: Promise<{ id: stri
   const [sending, setSending] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [orderModalOpen, setOrderModalOpen] = useState(false);
+  const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [orderDetails, setOrderDetails] = useState<any>(null);
   const [loadingOrder, setLoadingOrder] = useState(false);
   const [selectedImage, setSelectedImage] = useState<File | null>(null);
@@ -392,9 +393,12 @@ export default function SupportChatPage({ params }: { params: Promise<{ id: stri
             {ticket?.subject}
           </p>
           {ticket?.customer && (
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>
-              Customer: {ticket.customer.full_name}
-            </p>
+            <div
+              onClick={() => setCustomerModalOpen(true)}
+              style={{ fontSize: 13, color: 'var(--brand)', fontWeight: 700, margin: '4px 0 0', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+            >
+              <span>👤 Customer: {ticket.customer.full_name} (View Contact)</span>
+            </div>
           )}
           {((ticket as any)?.stores || (ticket?.orders as any)?.stores) && (
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 6, padding: '4px 10px', borderRadius: 8, background: 'var(--brand-soft)', color: 'var(--brand)', fontSize: 12, fontWeight: 700 }}>
@@ -722,6 +726,43 @@ export default function SupportChatPage({ params }: { params: Promise<{ id: stri
           </button>
         </div>
       )}
+
+      {/* Customer Contact Details Modal */}
+      <DetailsModal
+        isOpen={customerModalOpen}
+        onClose={() => setCustomerModalOpen(false)}
+        title="Customer Contact Details"
+        size="md"
+      >
+        {ticket?.customer && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>Full Name</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--text)' }}>{ticket.customer.full_name}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>Phone Number</div>
+              <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--brand)' }}>
+                {ticket.customer.phone ? (
+                  <a href={`tel:${ticket.customer.phone}`} style={{ color: 'var(--brand)', textDecoration: 'none' }}>
+                    📞 {ticket.customer.phone}
+                  </a>
+                ) : 'Not provided'}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>Email Address</div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--text)' }}>
+                {ticket.customer.email ? (
+                  <a href={`mailto:${ticket.customer.email}`} style={{ color: 'var(--brand)', textDecoration: 'none' }}>
+                    ✉️ {ticket.customer.email}
+                  </a>
+                ) : 'Not provided'}
+              </div>
+            </div>
+          </div>
+        )}
+      </DetailsModal>
     </div>
   );
 }

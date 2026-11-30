@@ -251,8 +251,28 @@ export default function Home() {
           </View>
         )}
 
-        {/* Far-branch warning: the routed store is very far from the address,
-            so orders will have a long lead time — offer the nearest branch back. */}
+        {/* Mapped Pharmacy Branch In-App Banner */}
+        {!!home.data?.routedStoreName && (
+          <View style={[styles.addressBanner, { backgroundColor: colors.surface, borderColor: colors.accent }]}>
+            <Feather name="message-square" size={20} color={colors.accent} />
+            <View style={styles.flex}>
+              <Text style={[TYPE.label, { color: colors.text }]}>
+                {home.data.routedStoreName}
+              </Text>
+              <Text style={[TYPE.caption, { color: colors.mutedText, marginTop: 2, lineHeight: 16 }]}>
+                Can't find the medicine you're looking for? Send a direct message to your assigned store branch and our pharmacists will assist you!
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => router.push('/(app)/support/create')}
+              style={[styles.addressBannerBtn, { backgroundColor: colors.accent }]}
+            >
+              <Text style={[styles.addressBannerBtnText, { color: '#0F172A' }]}>Send Message</Text>
+            </Pressable>
+          </View>
+        )}
+
+        {/* Far-branch warning with enhanced professional copy */}
         {!home.loading &&
           isFarStoreDistance(home.data?.routedStoreDistanceKm) &&
           !!home.data?.routedStoreName && (
@@ -260,11 +280,10 @@ export default function Home() {
             <Feather name="truck" size={20} color={colors.primary} />
             <View style={styles.flex}>
               <Text style={[TYPE.label, { color: colors.text }]}>
-                {home.data.routedStoreName} is {formatStoreDistance(home.data.routedStoreDistanceKm!)} away
+                Express Dispatch Active ({formatStoreDistance(home.data.routedStoreDistanceKm!)})
               </Text>
               <Text style={[TYPE.caption, { color: colors.mutedText, marginTop: 2, lineHeight: 17 }]}>
-                Orders from this branch may take longer to arrive. You can switch
-                back to your nearest branch — or wait for it to restock.
+                Your selected delivery location is further from this branch. Our pharmacy team ensures safe, temperature-controlled same-day arrival!
               </Text>
               <Pressable
                 accessibilityRole="button"

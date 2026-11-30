@@ -1,7 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthContext } from '@/server/auth';
+import { getAuthContext, type AuthContext } from '@/server/auth';
 import { supabaseAdmin } from '@/server/supabase';
 import { PushService } from '@/server/services/push.service';
+
+/** Customers see only their own tickets; store-scoped staff only their branch's. */
+async function canAccessTicket(ticketId: string, auth: AuthContext): Promise<boolean> {
+  const { data: ticket } = await supabaseAdmin
+    .from('support_tickets')
+    .select('customer_id, store_id')
+    .eq('id', ticketId)
+    .maybeSingle();
+
+  if (!ticket) return false;
+  if (auth.role === 'customer') return ticket.customer_id === auth.userId;
+  if ((auth.role === 'attendant' || auth.role === 'admin') && auth.storeId) {
+    return ticket.store_id === auth.storeId;
+  }
+  return true;
+}
 
 export async function GET(
   request: NextRequest,
@@ -13,6 +29,10 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const { id } = await params;
+
+    if (!(await canAccessTicket(id, auth))) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
 
     // First fetch messages
     const { data: messages, error } = await supabaseAdmin
@@ -63,6 +83,11 @@ export async function POST(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     const { id } = await params;
+
+    if (!(await canAccessTicket(id, auth))) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
     const body = await request.json();
     const { message, attachment_url, is_internal } = body;
 

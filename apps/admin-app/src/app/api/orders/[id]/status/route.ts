@@ -29,9 +29,10 @@ export async function PATCH(
     return NextResponse.json(updatedOrder);
   } catch (error: any) {
     console.error('Error updating order status:', error);
+    const status = error.message === 'Forbidden' ? 403 : 500;
     return NextResponse.json(
       { error: error.message || 'Internal server error' },
-      { status: 500 }
+      { status }
     );
   }
 }
